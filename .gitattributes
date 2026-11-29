@@ -1,0 +1,4 @@
+* text=auto eol=lf
+/gradlew.bat text eol=crlf
+*.jar binary
+app/src/main/assets/reader/vendor/** -text

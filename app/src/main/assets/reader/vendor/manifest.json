@@ -1,0 +1,55 @@
+[
+  {
+    "package": "markdown-it",
+    "version": "15.0.3",
+    "tarball": "https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz",
+    "integrity": "sha512-+Az7Ojz3iRGu8KYMvJ6xVhvrxP3eE+vEtJX75Ow88XBpcQNV/0lGX5ZynIIBftREo4DC2jsveAMDaeltmm8QvQ==",
+    "files": [
+      "LICENSE",
+      "dist/browser/markdown-it.umd.min.js"
+    ]
+  },
+  {
+    "package": "katex",
+    "version": "0.19.1",
+    "tarball": "https://registry.npmjs.org/katex/-/katex-0.19.1.tgz",
+    "integrity": "sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==",
+    "files": [
+      "LICENSE",
+      "dist/katex.min.css",
+      "dist/katex.min.js",
+      "dist/fonts/KaTeX_AMS-Regular.woff2",
+      "dist/fonts/KaTeX_Caligraphic-Bold.woff2",
+      "dist/fonts/KaTeX_Caligraphic-Regular.woff2",
+      "dist/fonts/KaTeX_Fraktur-Bold.woff2",
+      "dist/fonts/KaTeX_Fraktur-Regular.woff2",
+      "dist/fonts/KaTeX_Main-Bold.woff2",
+      "dist/fonts/KaTeX_Main-BoldItalic.woff2",
+      "dist/fonts/KaTeX_Main-Italic.woff2",
+      "dist/fonts/KaTeX_Main-Regular.woff2",
+      "dist/fonts/KaTeX_Math-BoldItalic.woff2",
+      "dist/fonts/KaTeX_Math-Italic.woff2",
+      "dist/fonts/KaTeX_SansSerif-Bold.woff2",
+      "dist/fonts/KaTeX_SansSerif-Italic.woff2",
+      "dist/fonts/KaTeX_SansSerif-Regular.woff2",
+      "dist/fonts/KaTeX_Script-Regular.woff2",
+      "dist/fonts/KaTeX_Size1-Regular.woff2",
+      "dist/fonts/KaTeX_Size2-Regular.woff2",
+      "dist/fonts/KaTeX_Size3-Regular.woff2",
+      "dist/fonts/KaTeX_Size4-Regular.woff2",
+      "dist/fonts/KaTeX_Typewriter-Regular.woff2"
+    ]
+  },
+  {
+    "package": "markdown-it-texmath",
+    "version": "1.0.0",
+    "tarball": "https://registry.npmjs.org/markdown-it-texmath/-/markdown-it-texmath-1.0.0.tgz",
+    "integrity": "sha512-4hhkiX8/gus+6e53PLCUmUrsa6ZWGgJW2XCW6O0ASvZUiezIK900ZicinTDtG3kAO2kon7oUA/ReWmpW2FByxg==",
+    "files": [
+      "css/texmath.css",
+      "texmath.js",
+      "readme.md",
+      "license.txt"
+    ]
+  }
+]

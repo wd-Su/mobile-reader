@@ -1,0 +1,102 @@
+#fast-scroll {
+  position: fixed;
+  right: max(1px, env(safe-area-inset-right));
+  top: calc(max(var(--fast-inset, 0px), env(safe-area-inset-top)) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  width: 30px;
+  pointer-events: none;
+  z-index: 7;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#fast-scroll::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 10px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0;
+  transition: opacity .18s;
+}
+
+#fast-scroll-thumb {
+  position: absolute;
+  right: 0;
+  width: 100%;
+  height: min(54px, 100%);
+  pointer-events: none;
+  border-radius: 10px;
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#fast-scroll-thumb::before {
+  content: '';
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 12px;
+  background-color: var(--muted);
+  opacity: 0;
+  transition: width .16s, opacity .16s, top .16s, bottom .16s;
+}
+
+#fast-scroll.is-scrolling #fast-scroll-thumb { pointer-events: auto; }
+#fast-scroll.is-scrolling #fast-scroll-thumb::before { opacity: .58; }
+#fast-scroll-thumb:focus-visible::before { opacity: 1; }
+#fast-scroll.is-fast::before, #fast-scroll.is-dragging::before { opacity: .2; }
+#fast-scroll.is-dragging #fast-scroll-thumb { cursor: grabbing; }
+#fast-scroll.is-fast #fast-scroll-thumb::before,
+#fast-scroll.is-dragging #fast-scroll-thumb::before {
+  width: 15px;
+  top: 4px;
+  bottom: 4px;
+  right: 5px;
+  background-color: var(--accent);
+  background-image: linear-gradient(var(--paper),var(--paper)), linear-gradient(var(--paper),var(--paper));
+  background-size: 7px 1px;
+  background-position: center calc(50% - 2px), center calc(50% + 2px);
+  background-repeat: no-repeat;
+  box-shadow: 0 0 0 1px var(--paper);
+  opacity: 1;
+}
+
+#fast-scroll-preview {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(70vw, 20rem);
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--text);
+  color: var(--paper);
+  box-shadow: 0 2px 10px #0003;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+#fast-scroll-position {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body:has(dialog[open], .reader-selection-tools:not([hidden]), .reader-annotation-layer.is-placing) #fast-scroll {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fast-scroll::before, #fast-scroll-thumb::before { transition: none; }
+}

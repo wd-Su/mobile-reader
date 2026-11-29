@@ -1,0 +1,93 @@
+package com.local.markdownreader;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import org.json.JSONObject;
+
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+final class AssistantSettings {
+    private static final String KEY_ALIAS = "reader-assistant-aes-v1";
+    private static final byte[] AAD = "reader-assistant-settings-v1".getBytes(StandardCharsets.UTF_8);
+    private final SharedPreferences preferences;
+
+    static final class Value {
+        private final String endpoint;
+        private final String model;
+        private final String apiKey;
+
+        Value(String endpoint, String model, String apiKey) {
+            this.endpoint = endpoint;
+            this.model = model;
+            this.apiKey = apiKey;
+        }
+
+        String endpoint() { return endpoint; }
+        String model() { return model; }
+        String apiKey() { return apiKey; }
+
+        boolean configured() {
+            return !endpoint.isEmpty() && !model.isEmpty() && !apiKey.isEmpty();
+        }
+    }
+
+    AssistantSettings(Context context) {
+        preferences = context.getSharedPreferences("reader-assistant", Context.MODE_PRIVATE);
+    }
+
+    synchronized Value read() throws Exception {
+        String stored = preferences.getString("settings", "");
+        if (stored.isEmpty()) return new Value("", "", "");
+        JSONObject envelope = new JSONObject(stored);
+        byte[] iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), new GCMParameterSpec(128, iv));
+        cipher.updateAAD(AAD);
+        byte[] bytes = cipher.doFinal(Base64.decode(envelope.getString("data"), Base64.NO_WRAP));
+        JSONObject settings = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+        return new Value(settings.getString("endpoint"), settings.getString("model"), settings.getString("apiKey"));
+    }
+
+    synchronized void save(Value value) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, encryptionKey());
+        cipher.updateAAD(AAD);
+        JSONObject data = new JSONObject().put("endpoint", value.endpoint())
+                .put("model", value.model()).put("apiKey", value.apiKey());
+        byte[] encrypted = cipher.doFinal(data.toString().getBytes(StandardCharsets.UTF_8));
+        String envelope = new JSONObject()
+                .put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+                .put("data", Base64.encodeToString(encrypted, Base64.NO_WRAP)).toString();
+        if (!preferences.edit().putString("settings", envelope).commit()) {
+            throw new GeneralSecurityException("Cannot save settings");
+        }
+    }
+
+    synchronized void clear() throws GeneralSecurityException {
+        if (!preferences.edit().clear().commit()) throw new GeneralSecurityException("Cannot remove settings");
+    }
+
+    private SecretKey encryptionKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(KEY_ALIAS)) return (SecretKey) store.getKey(KEY_ALIAS, null);
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).build());
+        return generator.generateKey();
+    }
+}

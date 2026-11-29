@@ -1,0 +1,141 @@
+.reader-search-dialog {
+  width: min(96%, 560px);
+  max-height: 90dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+
+.reader-search-dialog::backdrop {
+  background: #07181088;
+}
+
+.reader-search-dialog > header {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.reader-search-dialog h2 {
+  font-size: 18px;
+  margin: 0;
+}
+
+.reader-search-dialog button {
+  font-size: 14px;
+  padding: 7px 10px;
+}
+
+.reader-search-form {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+  align-items: center;
+}
+
+.reader-search-form > input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text);
+  background: var(--shade);
+  font: 16px/1.4 sans-serif;
+}
+
+.reader-search-status {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 12px 0;
+}
+
+.reader-search-results {
+  max-height: 60dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.reader-search-result {
+  display: block;
+  width: 100%;
+  text-align: start;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.reader-search-result > strong {
+  display: block;
+  font-size: 13px;
+  color: var(--accent);
+  margin-bottom: 5px;
+}
+
+.reader-search-excerpt {
+  display: block;
+  font-size: 14px;
+  line-height: 1.7;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.reader-search-excerpt mark {
+  color: inherit;
+  background: #e4bd3966;
+  border-radius: 2px;
+}
+
+.reader-search-pager {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+
+.reader-search-pager > span {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-search-highlight {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.reader-search-highlight > span {
+  position: absolute;
+  pointer-events: none;
+  background: #e4bd3980;
+  border-bottom: 2px solid #bd8a13;
+  border-radius: 2px;
+  animation: reader-search-pulse 1s ease-in-out 3;
+}
+
+@keyframes reader-search-pulse {
+  50% {
+    background: #f1d26633;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-search-highlight > span {
+    animation: none;
+  }
+}

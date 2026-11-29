@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application' version '8.7.0'
+}
+
+dependencies {
+    implementation files('libs/junrar-8.1.2.jar', 'libs/slf4j-api-2.0.17.jar')
+}
+
+android {
+    namespace 'com.local.markdownreader'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.local.markdownreader'
+        minSdk 26
+        targetSdk 35
+        versionCode 7
+        versionName '3.4'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,15 @@
+#book .wide-table { clear: both; }
+#book [data-publication-anchor] { scroll-margin-top: .65rem; }
+#book figure { margin: 1em 0; }
+#book figcaption, #book caption { color: var(--muted); text-align: center; }
+#book figcaption { font-size: .88em; margin-top: .45em; }
+#book caption { margin-bottom: .35em; }
+#book img[height] { object-fit: contain; }
+#book svg { max-width: 100%; height: auto; vertical-align: middle; }
+#book math { font-size: 1.03em; }
+#book math[display="block"] { max-width: 100%; overflow-x: auto; }
+#book details { margin-block: 1em; }
+#book summary { color: var(--accent); cursor: pointer; }
+#book dl { margin-block: 1em; }
+#book dt { font-weight: 600; }
+#book dd { margin-inline-start: 1.4em; }

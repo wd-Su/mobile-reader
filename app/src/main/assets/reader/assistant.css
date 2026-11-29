@@ -1,0 +1,71 @@
+.assistant-dialog {
+  padding: 0;
+  width: min(100%, 46rem);
+  max-width: 100%;
+  height: min(92dvh, 58rem);
+  max-height: 100dvh;
+  margin: auto auto 0;
+  border: 1px solid var(--line);
+  border-radius: .85rem .85rem 0 0;
+  color: var(--text);
+  background: var(--paper);
+  font-size: 16px;
+  line-height: 1.65;
+}
+.assistant-dialog::backdrop { background: rgb(13 20 16 / .55); }
+.assistant-panel { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.assistant-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  padding: .6rem .85rem;
+  border-bottom: 1px solid var(--line);
+}
+.assistant-header h2 { margin: 0; font-size: 1.1rem; }
+.assistant-header > div { display: flex; gap: .4rem; }
+.assistant-content { flex: 1; min-height: 0; overflow: auto; padding: .8rem 1rem; overscroll-behavior: contain; }
+.assistant-excerpt { margin-bottom: .65rem; }
+.assistant-excerpt summary { color: var(--accent); cursor: pointer; }
+.assistant-excerpt blockquote { margin: .55rem 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
+.assistant-context { display: flex; align-items: flex-start; gap: .4rem; font-size: .84rem; color: var(--muted); }
+.assistant-context input { margin-top: .35rem; accent-color: var(--accent); }
+.assistant-destination, .assistant-status { margin: .5rem 0; color: var(--muted); font-size: .8rem; }
+.assistant-message { margin: 1rem 0 1.35rem; }
+.assistant-message-label { margin: 0 0 .3rem; color: var(--muted); font-size: .8rem; font-weight: 600; }
+.assistant-user .assistant-message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-message-body { overflow-wrap: anywhere; }
+.assistant-message-body > :first-child { margin-top: 0; }
+.assistant-message-body > :last-child { margin-bottom: 0; }
+.assistant-message-body h1, .assistant-message-body h2, .assistant-message-body h3 { font-size: 1.12em; line-height: 1.5; }
+.assistant-message-body table { display: block; overflow-x: auto; max-width: 100%; }
+.assistant-message-body img { max-width: 100%; }
+.assistant-math-block { display: block; overflow-x: auto; max-width: 100%; margin: .8rem 0; }
+.assistant-math-block .katex-display { width: max-content; min-width: 100%; margin: .2rem 0; }
+.assistant-math-inline { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
+.assistant-math-inline > .katex { display: inline-block; min-width: max-content; }
+.assistant-math-error { white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-equation-number { display: block; text-align: right; color: var(--muted); }
+.assistant-form { padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.assistant-form > label { display: block; margin-bottom: .4rem; font-size: .9rem; }
+.assistant-form textarea {
+  display: block;
+  width: 100%;
+  padding: .6rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  color: var(--text);
+  background: var(--shade);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+.assistant-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: .55rem; margin-top: .5rem; }
+.assistant-form-actions > span { margin-right: auto; color: var(--muted); font-size: .72rem; line-height: 1.4; }
+.assistant-dialog button { min-height: 42px; font-size: .9rem; padding-inline: .75rem; }
+.assistant-dialog button:disabled { visibility: visible; opacity: .45; }
+@media (max-height: 520px) {
+  .assistant-dialog { height: 100dvh; border-radius: 0; }
+  .assistant-form > label, .assistant-form-actions > span { display: none; }
+}

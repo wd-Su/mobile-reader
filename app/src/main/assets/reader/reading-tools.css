@@ -1,0 +1,48 @@
+.page { min-height: 100dvh; }
+#reading-tools {
+  width: min(100%, 32rem);
+  max-width: none;
+  max-height: 91dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 1.15rem 1.15rem 0 0;
+  background: var(--paper);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+#reading-tools::backdrop { background: rgb(14 23 19 / .5); }
+#reading-tools .contents-header { padding: .75rem 1.1rem; z-index: 1; }
+#tools-close { border: 0; background: transparent; padding-inline: .6rem; }
+.tools-body { padding: .85rem 1.1rem 1.1rem; }
+.zoom-row, .zoom-controls, #immersive-controls { display: flex; align-items: center; }
+.zoom-row { justify-content: space-between; gap: .5rem; padding-bottom: .85rem; }
+.zoom-controls { gap: .4rem; }
+.zoom-controls button { width: 3rem; font-size: 1.15rem; }
+.zoom-controls button:disabled { visibility: visible; opacity: .4; }
+#scale-value { margin-left: .6rem; font-variant-numeric: tabular-nums; color: var(--accent); }
+.tool-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem; }
+.tool-grid button { padding-inline: .2rem; min-height: 48px; font-size: .94rem; }
+.tool-grid [data-tool="search"] { grid-column: 1 / -1; }
+.gesture-help { font-size: .83rem; color: var(--muted); line-height: 1.6; margin: .85rem 0 0; }
+#immersive-controls, #page-feedback {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 2rem;
+  background: var(--text);
+  color: var(--paper);
+  box-shadow: 0 3px 14px #0003;
+  white-space: nowrap;
+  z-index: 8;
+}
+#immersive-controls { top: .45rem; padding-inline: .45rem; }
+#immersive-controls button { background: transparent; color: inherit; border: 0; font-size: .87rem; }
+#page-feedback { bottom: 1rem; padding: .45rem .85rem; font-size: .82rem; pointer-events: none; }
+:root[data-fullscreen="true"] .pdf-toolbar { display: none; }
+:root[data-fullscreen="true"] .pdf-reader { grid-template-rows: minmax(0,1fr); }
+:root[data-fullscreen="true"] .pdf-text-status { display: none; }
+:root[data-fullscreen="true"] .pdf-stage { grid-row: 1; }
+@media (min-width: 520px) {
+  #reading-tools { margin-bottom: 1rem; border-radius: 1rem; }
+}

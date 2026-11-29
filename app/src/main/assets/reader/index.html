@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: http: https:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>文档阅读器</title>
+  <link rel="stylesheet" href="vendor/katex/dist/katex.min.css">
+  <link rel="stylesheet" href="reader.css">
+  <link rel="stylesheet" href="publication.css">
+  <link rel="stylesheet" href="pdf-reader.css">
+  <link rel="stylesheet" href="annotations.css">
+  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="reading-tools.css">
+  <link rel="stylesheet" href="search.css">
+  <link rel="stylesheet" href="fast-scroll.css">
+  <script defer src="vendor/markdown-it/dist/browser/markdown-it.umd.min.js"></script>
+  <script defer src="vendor/katex/dist/katex.min.js"></script>
+  <script defer src="vendor/markdown-it-texmath/texmath.js"></script>
+  <script defer src="publication.js"></script>
+  <script defer src="pdf-reader.js"></script>
+  <script defer src="annotations-backup.js"></script>
+  <script defer src="annotations.js"></script>
+  <script defer src="assistant.js"></script>
+  <script defer src="search.js"></script>
+  <script defer src="reader.js"></script>
+  <script defer src="book-search.js"></script>
+  <script defer src="reading-tools.js"></script>
+  <script defer src="fast-scroll.js"></script>
+  <script defer src="fast-scroll-adapter.js"></script>
+</head>
+<body>
+  <main class="page" id="page">
+    <p id="status" role="status">打开文件开始阅读。</p>
+    <article id="book" hidden></article>
+    <nav id="pagination" aria-label="阅读分页" hidden>
+      <button type="button" id="previous">上一节</button>
+      <span id="page-number"></span>
+      <button type="button" id="next">下一节</button>
+    </nav>
+  </main>
+  <div id="fast-scroll" hidden>
+    <div id="fast-scroll-thumb" role="slider" tabindex="0" aria-label="当前页阅读位置" aria-orientation="vertical"
+      aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="fast-scroll-preview" aria-hidden="true" hidden>
+        <span id="fast-scroll-position"></span>
+      </div>
+    </div>
+  </div>
+  <dialog id="contents" aria-labelledby="contents-title">
+    <header class="contents-header">
+      <h2 id="contents-title">目录</h2>
+      <button type="button" id="close-contents" aria-label="关闭目录">关闭</button>
+    </header>
+    <nav id="contents-list" aria-label="章节"></nav>
+  </dialog>
+  <div id="immersive-controls" hidden>
+    <button type="button" id="immersive-tools">阅读工具</button>
+    <button type="button" id="leave-immersive">退出全屏</button>
+  </div>
+  <div id="page-feedback" role="status" hidden></div>
+  <dialog id="reading-tools" aria-labelledby="tools-title">
+    <header class="contents-header">
+      <h2 id="tools-title">阅读工具</h2>
+      <button type="button" id="tools-close">关闭</button>
+    </header>
+    <div class="tools-body">
+      <div class="zoom-row">
+        <div><span id="scale-title">正文字号</span><output id="scale-value"></output></div>
+        <div class="zoom-controls">
+          <button type="button" id="scale-down" aria-label="缩小">−</button>
+          <button type="button" id="scale-up" aria-label="放大">＋</button>
+        </div>
+      </div>
+      <div class="tool-grid">
+        <button type="button" data-tool="search">书内查找</button>
+        <button type="button" data-tool="bookmark">添加书签</button>
+        <button type="button" data-tool="point">定点批注</button>
+        <button type="button" data-tool="notes">书签与批注</button>
+        <button type="button" data-tool="fullscreen">全屏阅读</button>
+        <button type="button" data-tool="theme">阅读主题</button>
+        <button type="button" data-tool="assistant">AI 设置</button>
+      </div>
+      <p class="gesture-help">上下滑动时，拖右侧细条可在本页内定位。左右滑动翻页，双指缩放。长按文字可标注或向 AI 提问。</p>
+    </div>
+  </dialog>
+</body>
+</html>
