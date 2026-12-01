@@ -114,6 +114,7 @@
     notes: () => window.readerAnnotations.openList(),
     fullscreen: () => setFullscreen(!fullscreen),
     theme: () => window.ReaderHost?.chooseTheme?.(),
+    sessions: () => window.readerAssistant.openHistory(),
     assistant: () => window.ReaderHost?.assistantSettings?.(),
   };
   sheet.addEventListener('click', event => {
@@ -189,6 +190,6 @@
     gesture = pinch = null;
   });
   window.readerAnnotations.attach({root: book, getContext: readingLocation, navigate: restoreLocation,
-    onAskAi: ({text, context, title}) => window.readerAssistant.open({selection: text, context, title})});
+    onAskAi: ({text, ...detail}) => window.readerAssistant.open({...detail, selection: text})});
   Object.assign(window.reader, {openTools, handleBack, setFullscreen, turnPage});
 })();

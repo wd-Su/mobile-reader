@@ -11,12 +11,18 @@ window.readerAssistant = (() => {
     <section class="assistant-panel">
       <header class="assistant-header">
         <h2>阅读问答</h2>
-        <div><button type="button" data-action="settings">设置</button><button type="button" data-action="close">关闭</button></div>
+        <div><button type="button" data-action="sessions">会话</button><button type="button" data-action="settings">设置</button><button type="button" data-action="close">关闭</button></div>
       </header>
+      <section class="assistant-library" hidden>
+        <button type="button" data-action="new">新建会话</button>
+        <p class="assistant-library-status" role="status"></p>
+        <div class="assistant-session-list"></div>
+      </section>
       <div class="assistant-content">
         <details class="assistant-excerpt">
           <summary>选文</summary>
           <blockquote></blockquote>
+          <button type="button" data-action="location">回到提问位置</button>
         </details>
         <label class="assistant-context"><input type="checkbox" checked><span></span></label>
         <p class="assistant-destination"></p>
@@ -42,12 +48,17 @@ window.readerAssistant = (() => {
   const sendButton = dialog.querySelector('button[type="submit"]');
   const cancelButton = dialog.querySelector('[data-action="cancel"]');
   const status = dialog.querySelector('.assistant-status');
-  const history = [];
-  let source = {selection: '', context: '', title: ''};
+  const library = dialog.querySelector('.assistant-library');
+  const libraryStatus = dialog.querySelector('.assistant-library-status');
+  const sessionList = dialog.querySelector('.assistant-session-list');
+  const form = dialog.querySelector('form');
+  const store = window.readerAssistantHistory;
+  let session = null;
+  let source = {};
+  let turns = [];
   let configuration = {configured: false};
-  let requestId = '';
-  let pendingQuestion = '';
-  let serial = 0;
+  let active = null;
+  let viewSerial = 0;
 
   const md = window.markdownit({html: false, linkify: true}).use(window.texmath, {
     engine: window.katex,
@@ -96,6 +107,11 @@ window.readerAssistant = (() => {
     return text.slice(0, end >= 0xD800 && end <= 0xDBFF ? maximum - 1 : maximum);
   }
 
+  function newId() {
+    return crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
   function setBusy(busy) {
     sendButton.disabled = busy;
     question.disabled = busy;
@@ -107,11 +123,17 @@ window.readerAssistant = (() => {
   function recentHistory() {
     const recent = [];
     let remaining = 16000;
-    for (let i = history.length - 1; i >= 0 && recent.length < 8 && remaining > 0; i--) {
-      const entry = history[i];
-      const text = bounded(entry.content, remaining);
-      recent.unshift({role: entry.role, content: text});
-      remaining -= text.length;
+    for (let i = turns.length - 1; i >= 0 && recent.length < 8 && remaining > 0; i--) {
+      const turn = turns[i];
+      if (turn.state !== 'complete') continue;
+      const answer = bounded(turn.answer, remaining);
+      recent.unshift({role: 'assistant', content: answer});
+      remaining -= answer.length;
+      if (remaining > 0) {
+        const prompt = bounded(turn.question, remaining);
+        recent.unshift({role: 'user', content: prompt});
+        remaining -= prompt.length;
+      }
     }
     return recent;
   }
@@ -126,7 +148,7 @@ window.readerAssistant = (() => {
       destination.textContent = configuration.storageError
         ? '无法读取加密配置，请在设置中重新填写。' : '先在设置中填写 API 地址、模型和 API Key。';
     }
-    if (requestId) cancel();
+    if (active) cancel();
   }
 
   function readConfiguration() {
@@ -134,7 +156,7 @@ window.readerAssistant = (() => {
     catch (_) { configure({configured: false}); }
   }
 
-  function addMessage(role, text) {
+  function addMessage(parent, role, text) {
     const article = document.createElement('section');
     article.className = 'assistant-message assistant-' + role;
     const label = document.createElement('p');
@@ -145,89 +167,237 @@ window.readerAssistant = (() => {
     if (role === 'user') body.textContent = text;
     else body.innerHTML = md.render(text);
     article.append(label, body);
-    messages.append(article);
-    article.scrollIntoView({block: 'start'});
+    parent.append(article);
+  }
+
+  function locationLabel(location) {
+    if (!location) return '';
+    return location.format === 'pdf' ? '第 ' + ((location.page ?? location.section) + 1) + ' 页'
+      : '第 ' + (location.section + 1) + ' 节';
+  }
+
+  function sameBook(location, current) {
+    if (!location?.id || !current?.id) return false;
+    if (location.sha256 && current.sha256) return location.sha256 === current.sha256;
+    return [current.id, ...(current.legacyIds || [])].includes(location.id)
+      || (location.legacyIds || []).includes(current.id);
+  }
+
+  function drawTurn(turn) {
+    let item = messages.querySelector('[data-turn="' + turn.id + '"]');
+    if (!item) {
+      item = document.createElement('div');
+      item.dataset.turn = turn.id;
+      messages.append(item);
+    }
+    item.replaceChildren();
+    addMessage(item, 'user', turn.question);
+    if (turn.state === 'complete') addMessage(item, 'assistant', turn.answer);
+    else {
+      const note = document.createElement('p');
+      note.className = 'assistant-turn-state';
+      note.textContent = active?.turn.id === turn.id ? '正在回答…'
+        : turn.error || '回答已中断。';
+      item.append(note);
+    }
+    return item;
+  }
+
+  function finish(state, answer, error) {
+    if (!active) return;
+    const {turn, sessionId} = active;
+    active = null;
+    turn.state = state;
+    turn.answer = answer;
+    turn.error = error;
+    setBusy(false);
+    drawTurn(turn).lastElementChild?.scrollIntoView({block: 'nearest'});
+    question.value = state === 'complete' ? '' : turn.question;
+    status.textContent = state === 'complete' ? '可继续追问。' : error;
+    store.finishTurn({...turn}).catch(() => {
+      if (session?.id === sessionId) status.textContent = '本次结果未能保存，请检查设备存储。';
+    });
   }
 
   function cancel() {
-    if (!requestId) return false;
-    window.AssistantHost?.cancel(requestId);
-    requestId = '';
-    setBusy(false);
-    question.value = pendingQuestion;
-    status.textContent = '已停止回答';
+    if (!active) return false;
+    const id = active.turn.requestId;
+    finish('interrupted', '', '回答已中断，可重新发送。');
+    window.AssistantHost?.cancel(id);
     return true;
   }
 
   function close() {
     if (!dialog.open) return false;
+    ++viewSerial;
     cancel();
+    session = null;
     dialog.close();
     return true;
   }
 
-  function open({selection = '', context = '', title = ''} = {}) {
-    cancel();
-    source = {selection: bounded(selection, MAX_SELECTION), context: bounded(context, MAX_CONTEXT), title: bounded(title, 300)};
-    history.length = 0;
+  function display(historyMode) {
+    library.hidden = !historyMode;
+    content.hidden = historyMode;
+    form.hidden = historyMode;
+    dialog.querySelector('h2').textContent = historyMode ? '本书会话' : '阅读问答';
+    dialog.querySelector('[data-action="sessions"]').hidden = historyMode;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function showConversation(record, savedTurns) {
+    store.bindRecord(record, readingLocation());
+    session = record;
+    source = record.source;
+    turns = savedTurns;
     messages.replaceChildren();
-    question.value = '';
-    status.textContent = '';
+    for (const turn of turns) drawTurn(turn);
+    const last = turns.at(-1);
+    question.value = last && last.state !== 'complete' ? last.question : '';
+    status.textContent = question.value ? '上次提问未完成，可编辑后重新发送。' : '';
     quote.textContent = source.selection || '可输入关于当前阅读内容的问题。';
-    excerpt.querySelector('summary').textContent = source.selection
-      ? `选文 · ${source.selection.length} 字` : '阅读问题';
+    excerpt.querySelector('summary').textContent = [locationLabel(source.location),
+      source.selection ? '选文 ' + source.selection.length + ' 字' : '原始提问位置'].filter(Boolean).join(' · ');
     excerpt.open = false;
     contextLabel.hidden = !source.context;
-    contextToggle.checked = true;
-    contextCount.textContent = `附带附近上下文 · ${source.context.length} 字`;
+    contextToggle.checked = record.includeContext !== false;
+    contextCount.textContent = '附带附近上下文 · ' + source.context.length + ' 字';
     setBusy(false);
     readConfiguration();
-    if (!dialog.open) dialog.showModal();
-    content.scrollTop = 0;
+    display(false);
+    content.scrollTop = turns.length ? content.scrollHeight : 0;
+  }
+
+  function open(input = {}) {
+    ++viewSerial;
+    cancel();
+    const location = input.location || readingLocation();
+    if (!location?.id) return;
+    const snapshot = {...input, location, selection: bounded(input.selection, MAX_SELECTION),
+      context: bounded(input.context, MAX_CONTEXT), title: bounded(input.title || location.title, 300)};
+    showConversation({id: newId(), bookId: location.id, title: '', source: snapshot}, []);
+  }
+
+  async function identityReady(location) {
+    if (!location?.sha256) return;
+    store.bindRecord(session, location);
+    try {
+      await store.bindBook(location);
+      if (dialog.open && !library.hidden && sameBook(location, readingLocation())) openHistory();
+    } catch (_) {
+      if (dialog.open && !library.hidden) libraryStatus.textContent = '未能更新会话的书籍标识。';
+    }
+  }
+
+  async function openHistory() {
+    cancel();
+    const token = ++viewSerial;
+    const location = readingLocation();
+    if (!location?.id) return;
+    session = null;
+    sessionList.replaceChildren();
+    libraryStatus.textContent = '正在读取会话…';
+    display(true);
+    try {
+      const records = await store.list(location);
+      if (token !== viewSerial) return;
+      libraryStatus.textContent = records.length ? '' : '本书还没有会话。';
+      for (const record of records) {
+        const row = document.createElement('div');
+        row.className = 'assistant-history-row';
+        const resume = document.createElement('button');
+        resume.type = 'button';
+        resume.className = 'assistant-history-resume';
+        const name = document.createElement('strong');
+        name.textContent = record.title;
+        const detail = document.createElement('span');
+        detail.textContent = [locationLabel(record.source.location),
+          new Date(record.updatedAt).toLocaleString()].filter(Boolean).join(' · ');
+        resume.append(name, detail);
+        resume.addEventListener('click', async () => {
+          const opened = ++viewSerial;
+          try {
+            const saved = await store.getTurns(record.id);
+            if (opened === viewSerial && sameBook(record.source.location, readingLocation())) showConversation(record, saved);
+          } catch (_) { if (opened === viewSerial) libraryStatus.textContent = '无法读取此会话。'; }
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '删除';
+        remove.addEventListener('click', async () => {
+          if (remove.textContent === '删除') { remove.textContent = '确认删除'; return; }
+          remove.disabled = true;
+          resume.disabled = true;
+          try {
+            await store.remove(record.id);
+            row.remove();
+            if (!sessionList.children.length) libraryStatus.textContent = '本书还没有会话。';
+          } catch (_) {
+            remove.disabled = resume.disabled = false;
+            libraryStatus.textContent = '未能删除此会话。';
+          }
+        });
+        row.append(resume, remove);
+        sessionList.append(row);
+      }
+    } catch (_) {
+      if (token === viewSerial) libraryStatus.textContent = '无法读取本机的会话记录。';
+    }
   }
 
   function receive(event) {
-    if (!requestId || event?.requestId !== requestId) return;
-    requestId = '';
-    setBusy(false);
-    if (event.state === 'complete') {
-      const text = String(event.text || '');
-      history.push({role: 'user', content: pendingQuestion}, {role: 'assistant', content: text});
-      while (history.length > 8) history.splice(0, 2);
-      addMessage('assistant', text);
-      question.value = '';
-      status.textContent = '可继续追问。';
-    } else {
-      question.value = pendingQuestion;
-      status.textContent = event.message || '请求失败，请重试。';
-    }
+    if (!active || event?.requestId !== active.turn.requestId) return;
+    if (event.state === 'complete') finish('complete', String(event.text || ''), '');
+    else finish('interrupted', '', event.message || '请求失败，可重新发送。');
   }
 
-  dialog.querySelector('form').addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (requestId) return;
+    if (active || !session) return;
     const text = question.value.trim();
     if (!text || text.length > MAX_QUESTION) return;
-    if (!window.AssistantHost) {
-      status.textContent = '问答连接不可用，请重新打开文档。';
-      return;
-    }
+    if (!window.AssistantHost) { status.textContent = '问答连接不可用，请重新打开文档。'; return; }
     readConfiguration();
-    if (!configuration.configured) {
-      window.AssistantHost.configure();
-      return;
-    }
-    pendingQuestion = text;
-    requestId = 'question-' + Date.now() + '-' + (++serial);
+    if (!configuration.configured) { window.AssistantHost.configure(); return; }
+    const current = readingLocation();
+    if (!sameBook(source.location, current)) { status.textContent = '当前文档已切换，请重新打开问答。'; return; }
+    const previous = turns.at(-1);
+    const retry = previous && previous.state !== 'complete' && previous.question === text;
+    const requestId = newId();
     const payload = {
       requestId, title: source.title, selection: source.selection,
       context: contextToggle.checked ? source.context : '', question: text, history: recentHistory(),
     };
-    addMessage('user', text);
-    status.textContent = '正在回答…';
+    const turn = {id: retry ? previous.id : newId(), sessionId: session.id,
+      order: retry ? previous.order : turns.length, createdAt: Date.now(),
+      question: text, answer: '', state: 'pending', requestId};
+    if (retry) turns[turns.length - 1] = turn;
+    else turns.push(turn);
+    store.bindRecord(session, current);
+    session.title ||= bounded(text, 64);
+    session.updatedAt = Date.now();
+    session.includeContext = contextToggle.checked;
+    active = {turn, sessionId: session.id};
     setBusy(true);
+    drawTurn(turn).scrollIntoView({block: 'nearest'});
+    status.textContent = '';
+    try {
+      await store.startTurn({...session}, {...turn});
+    } catch (_) {
+      if (active?.turn === turn) finish('interrupted', '', '问题未能保存，请检查设备存储并重试。');
+      return;
+    }
+    if (active?.turn !== turn) return;
     try { window.AssistantHost.submit(JSON.stringify(payload)); }
-    catch (_) { receive({requestId, state: 'error', message: '无法提交问题，请重试。'}); }
+    catch (_) { receive({requestId, state: 'error', message: '无法提交问题，可重新发送。'}); }
+  });
+  dialog.querySelector('[data-action="sessions"]').addEventListener('click', openHistory);
+  dialog.querySelector('[data-action="new"]').addEventListener('click', () =>
+    open(window.reader.assistantReadingSource?.() || {location: readingLocation()}));
+  dialog.querySelector('[data-action="location"]').addEventListener('click', () => {
+    const target = source.location;
+    const current = readingLocation();
+    if (sameBook(target, current)) { close(); restoreLocation({...target, id: current.id}); }
   });
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   dialog.querySelector('[data-action="settings"]').addEventListener('click', () => {
@@ -242,5 +412,5 @@ window.readerAssistant = (() => {
     const href = link.getAttribute('href');
     if (/^(https?:|mailto:|tel:)/i.test(href)) window.ReaderHost?.openLink(href);
   });
-  return {open, close, isOpen: () => dialog.open, receive, configure};
+  return {open, openHistory, close, identityReady, isOpen: () => dialog.open, receive, configure};
 })();

@@ -25,6 +25,12 @@
 .assistant-header h2 { margin: 0; font-size: 1.1rem; }
 .assistant-header > div { display: flex; gap: .4rem; }
 .assistant-content { flex: 1; min-height: 0; overflow: auto; padding: .8rem 1rem; overscroll-behavior: contain; }
+.assistant-library { flex: 1; min-height: 0; overflow: auto; padding: .85rem 1rem; }
+.assistant-library-status, .assistant-turn-state { color: var(--muted); font-size: .85rem; }
+.assistant-history-row { display: flex; align-items: center; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.assistant-history-resume { flex: 1; min-width: 0; text-align: left; }
+.assistant-history-resume strong, .assistant-history-resume span { display: block; overflow-wrap: anywhere; }
+.assistant-history-resume span { color: var(--muted); font-size: .8rem; }
 .assistant-excerpt { margin-bottom: .65rem; }
 .assistant-excerpt summary { color: var(--accent); cursor: pointer; }
 .assistant-excerpt blockquote { margin: .55rem 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
