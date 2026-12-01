@@ -2,14 +2,13 @@ package com.local.markdownreader;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.graphics.Typeface;
 import android.text.InputType;
-import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -98,8 +97,8 @@ final class ReaderAssistant implements AutoCloseable {
     private JSONObject publicSettings() {
         JSONObject info = new JSONObject();
         try {
-            info.put("persona", settings.persona());
             AssistantSettings.Value value = settings.read();
+            info.put("persona", value.presets.prompt()).put("personaName", value.presets.name());
             info.put("configured", value.configured()).put("endpoint", value.endpoint()).put("model", value.model());
         } catch (Exception ignored) {
             try { info.put("configured", false).put("storageError", true); }
@@ -112,12 +111,22 @@ final class ReaderAssistant implements AutoCloseable {
         if (closed || activity.isFinishing() || (configuration != null && configuration.isShowing())) return;
         AssistantSettings.Value previous;
         try { previous = settings.read(); }
-        catch (Exception unavailable) { previous = new AssistantSettings.Value("", "", "", settings.persona()); }
+        catch (Exception unavailable) {
+            try { previous = new AssistantSettings.Value("", "", "", settings.presets()); }
+            catch (Exception invalidPresets) {
+                AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("问答设置")
+                        .setMessage("无法读取已保存的人设，请检查应用数据后重试。").setPositiveButton("关闭", null).show();
+                ReaderPalette.tintDialog(activity, dialog);
+                return;
+            }
+        }
         AssistantSettings.Value saved = previous;
         int spacing = Math.round(18 * activity.getResources().getDisplayMetrics().density);
         LinearLayout fields = new LinearLayout(activity);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(spacing, spacing / 2, spacing, 0);
+        PersonaPresetPicker picker = new PersonaPresetPicker(activity, saved.presets);
+        fields.addView(picker.view);
         EditText endpoint = field(fields, "API 地址", "https://api.example.com/v1", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         endpoint.setText(saved.endpoint());
         EditText model = field(fields, "模型名称", "服务商提供的 model ID", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -125,18 +134,8 @@ final class ReaderAssistant implements AutoCloseable {
         EditText key = field(fields, "API Key", saved.apiKey().isEmpty() ? "输入 API Key" : "已保存，留空保留", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setSaveEnabled(false);
         key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        EditText persona = field(fields, "默认问答人设（最多 " + AssistantRequest.MAX_PERSONA + " 字符）", "留空使用默认人设",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        persona.setMinLines(3);
-        persona.setMaxLines(6);
-        persona.setGravity(Gravity.TOP | Gravity.START);
-        persona.setText(saved.persona());
-        Button restorePersona = new Button(activity);
-        restorePersona.setText("恢复默认人设");
-        restorePersona.setOnClickListener(view -> persona.setText(AssistantRequest.DEFAULT_PERSONA));
-        fields.addView(restorePersona, new LinearLayout.LayoutParams(-2, -2));
         TextView description = new TextView(activity);
-        description.setText("人设保存后生效，随每次提问和选定的上下文一起发送。接口使用 Chat Completions 格式。API Key 加密保存在本机。");
+        description.setText("点击“保存”后，下次提问将使用所选人设。接口使用 Chat Completions 格式。API Key 加密保存在本机。");
         description.setTextSize(13);
         description.setPadding(0, spacing, 0, spacing / 2);
         fields.addView(description);
@@ -149,20 +148,22 @@ final class ReaderAssistant implements AutoCloseable {
         configuration = new AlertDialog.Builder(activity).setTitle("问答设置").setView(scroll)
                 .setNegativeButton("取消", null).setNeutralButton("清除 API 配置", null)
                 .setPositiveButton("保存", null).create();
-        configuration.setOnDismissListener(dialog -> key.setText(""));
+        configuration.setOnDismissListener(dialog -> {
+            picker.dismissPopup();
+            key.setText("");
+        });
         configuration.setOnShowListener(dialog -> {
             configuration.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 try {
                     String newEndpoint = endpoint.getText().toString().trim();
                     String newModel = model.getText().toString().trim();
                     String newKey = key.getText().toString().trim();
-                    String newPersona = persona.getText().toString();
                     if (newEndpoint.equals(saved.endpoint()) && newModel.equals(saved.model()) && newKey.isEmpty()) {
-                        settings.savePersona(newPersona);
+                        settings.savePresets(saved.presets);
                     } else {
                         settings.save(new AssistantSettings.Value(AssistantRequest.endpoint(newEndpoint),
                                 AssistantRequest.model(newModel), AssistantRequest.apiKey(newKey.isEmpty() ? saved.apiKey() : newKey),
-                                newPersona));
+                                saved.presets));
                     }
                     cancelActive();
                     configuration.dismiss();
@@ -185,12 +186,14 @@ final class ReaderAssistant implements AutoCloseable {
             });
         });
         configuration.show();
+        ReaderPalette.tintDialog(activity, configuration);
         if (configuration.getWindow() != null) {
             configuration.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
     }
 
-    private EditText field(LinearLayout parent, String label, String hint, int type) {
+    static EditText field(LinearLayout parent, String label, String hint, int type) {
+        Context activity = parent.getContext();
         int spacing = Math.round(12 * activity.getResources().getDisplayMetrics().density);
         TextView caption = new TextView(activity);
         caption.setText(label);
@@ -213,7 +216,7 @@ final class ReaderAssistant implements AutoCloseable {
                 deliverIfActive(job, "configuration", "", "先填写 API 地址、模型和 API Key");
                 return;
             }
-            byte[] body = AssistantRequest.payload(submission, config.model(), config.persona()).toString()
+            byte[] body = AssistantRequest.payload(submission, config.model(), config.presets.prompt()).toString()
                     .getBytes(StandardCharsets.UTF_8);
             if (job.cancelled.get()) return;
             HttpsURLConnection connection = (HttpsURLConnection) new URL(AssistantRequest.endpoint(config.endpoint())).openConnection();
