@@ -20,6 +20,26 @@
 .zoom-controls { gap: .4rem; }
 .zoom-controls button { width: 3rem; font-size: 1.15rem; }
 .zoom-controls button:disabled { visibility: visible; opacity: .4; }
+#reader-palette { margin-bottom: .85rem; border-block: 1px solid var(--line); }
+#reader-palette summary { position: relative; padding: .65rem 0; cursor: pointer; }
+#palette-current { float: right; color: var(--accent); font-weight: 600; }
+.palette-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; margin: 0 0 .65rem; padding: 0; border: 0; }
+.palette-choices label {
+  display: flex; align-items: center; justify-content: center; min-height: 44px; gap: .35rem;
+  border: 1px solid var(--line); border-radius: .55rem; font-size: .88rem; cursor: pointer;
+}
+.palette-choices label:has(:checked) { border-color: var(--accent); background: var(--shade); color: var(--accent); }
+.palette-choices input {
+  appearance: none; width: 1.1rem; height: 1.1rem; margin: 0; border-radius: 50%;
+  display: grid; place-items: center; background: var(--swatch-light); color: var(--paper); cursor: pointer;
+}
+:root[data-theme="dark"] .palette-choices input { background: var(--swatch-dark); }
+.palette-choices input:checked::before { content: '✓'; font: bold .8rem/1 sans-serif; }
+#palette-custom { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-bottom: .7rem; }
+#palette-picker { width: 2.7rem; height: 44px; border: 1px solid var(--line); background: var(--shade); border-radius: .4rem; }
+#palette-hex { width: 6rem; min-height: 44px; padding: .3rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--paper); color: var(--text); font: 1rem monospace; }
+#palette-notice { margin: 0 0 .65rem; font-size: .82rem; color: var(--muted); }
+#palette-notice:empty { display: none; }
 #scale-value { margin-left: .6rem; font-variant-numeric: tabular-nums; color: var(--accent); }
 .tool-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem; }
 .tool-grid button { padding-inline: .2rem; min-height: 48px; font-size: .94rem; }

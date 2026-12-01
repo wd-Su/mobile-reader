@@ -4,6 +4,10 @@
 
 A local document reader for Android 8.0 and later. It opens Markdown, EPUB, PDF, HTML, plain text, and text files inside supported RAR archives. Markdown supports mathematical notation. You can search a book, highlight passages, add notes and bookmarks, and export or restore your annotations and bookmarks together.
 
+## Reading colors
+
+With a document open, go to **Reading tools → Reading colors** (阅读工具 → 阅读配色). Choose green, blue, purple, amber, or rose, or enter a six-digit hex color such as `#496FA6` under **Custom** (自定义). Text, links, borders, the toolbar, and the scroll thumb follow the palette. The reader adjusts the colors for legibility in light and dark modes and remembers your choice the next time you open it.
+
 ## Ask questions while reading
 
 1. Open **Reading tools → AI settings** (阅读工具 → AI 设置). Enter an HTTPS endpoint compatible with Chat Completions, a model name, and your API key. You can also save a default persona, such as “Explain this to a first-year student and start with an intuitive example.” To reset it, tap **Restore default persona** and then **Save**. The app encrypts the API key on your device.

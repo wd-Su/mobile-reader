@@ -80,9 +80,6 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
     private boolean ready;
     private boolean dark;
     private int fontSize;
-    private int background;
-    private int foreground;
-    private int muted;
     private int accent;
     private int loadRequest;
     private String anchor;
@@ -290,21 +287,19 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
         boolean systemDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         dark = theme.equals("dark") || (theme.equals("system") && systemDark);
-        background = Color.parseColor(dark ? "#151B19" : "#F8F7F3");
-        foreground = Color.parseColor(dark ? "#E9EEE9" : "#1D2A26");
-        muted = Color.parseColor(dark ? "#ADBEB6" : "#56645E");
-        accent = Color.parseColor(dark ? "#9CDBCB" : "#005E55");
-        root.setBackgroundColor(background);
-        web.setBackgroundColor(background);
-        divider.setBackgroundColor(Color.parseColor(dark ? "#333E39" : "#DFE4DC"));
-        title.setTextColor(foreground);
-        welcomeTitle.setTextColor(foreground);
-        welcomeText.setTextColor(muted);
+        ReaderPalette palette = ReaderPalette.read(prefs, dark);
+        accent = palette.accent;
+        root.setBackgroundColor(palette.paper);
+        web.setBackgroundColor(palette.paper);
+        divider.setBackgroundColor(palette.line);
+        title.setTextColor(palette.text);
+        welcomeTitle.setTextColor(palette.text);
+        welcomeText.setTextColor(palette.muted);
         for (TextView button : new TextView[]{openButton, contentsButton, searchButton, styleButton, backupButton}) {
             button.setTextColor(accent);
             button.setBackground(ripple(Color.TRANSPARENT, dp(9)));
         }
-        welcomeButton.setTextColor(dark ? Color.parseColor("#08382E") : Color.WHITE);
+        welcomeButton.setTextColor(palette.paper);
         welcomeButton.setBackground(ripple(accent, dp(24)));
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -330,7 +325,8 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE);
         mask.setCornerRadius(radius);
-        return new RippleDrawable(ColorStateList.valueOf(dark ? 0x38FFFFFF : 0x28005E55), background, mask);
+        int rippleColor = color == Color.TRANSPARENT ? accent : (dark ? Color.BLACK : Color.WHITE);
+        return new RippleDrawable(ColorStateList.valueOf(ReaderPalette.withAlpha(rippleColor, 42)), background, mask);
     }
 
     private int dp(float value) {
@@ -380,12 +376,13 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
         String[] themes = {"system", "light", "dark"};
         String selected = prefs.getString("theme", "system");
         int currentTheme = selected.equals("dark") ? 2 : selected.equals("light") ? 1 : 0;
-        new AlertDialog.Builder(this).setTitle("阅读主题")
+        AlertDialog picker = new AlertDialog.Builder(this).setTitle("阅读主题")
                 .setSingleChoiceItems(new String[]{"跟随系统", "浅色", "深色"}, currentTheme, (dialog, index) -> {
                     prefs.edit().putString("theme", themes[index]).apply();
                     applyAppearance();
                     dialog.dismiss();
                 }).setNegativeButton("取消", null).show();
+        ReaderPalette.tintDialog(this, picker);
     }
 
     private void chooseFile() {
@@ -458,7 +455,7 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
                                     : DocumentsContract.getDocumentId(parent.uri),
                             parent == null ? "文件夹中的文档" : parent.title, trail);
                 });
-                chooser.setNegativeButton("关闭", null).show();
+                ReaderPalette.tintDialog(this, chooser.setNegativeButton("关闭", null).show());
             });
         });
     }
@@ -479,9 +476,10 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
         }
         String[] labels = new String[entries.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = entries.get(i).title;
-        new AlertDialog.Builder(this).setTitle(dialogTitle).setItems(labels, (dialog, index) -> {
+        AlertDialog chooser = new AlertDialog.Builder(this).setTitle(dialogTitle).setItems(labels, (dialog, index) -> {
             openDocument(entries.get(index).uri, null, false, true);
         }).setNegativeButton("取消", null).show();
+        ReaderPalette.tintDialog(this, chooser);
     }
 
     private void openDocument(Uri uri, String fragment, boolean linked, boolean reportError) {
@@ -631,12 +629,13 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
                         launchExternal(intent);
                     }
                 } else if (offerFolder && !hasFolder) {
-                    new AlertDialog.Builder(this).setTitle("选择文档所在文件夹")
+                    AlertDialog prompt = new AlertDialog.Builder(this).setTitle("选择文档所在文件夹")
                             .setMessage("相对链接需要读取同一文件夹里的其他文件。请选择当前文档所在的文件夹。")
                             .setPositiveButton("选择文件夹", (dialog, which) -> {
                                 pendingRelativeLink = link;
                                 chooseFolder(true);
                             }).setNegativeButton("取消", null).show();
+                    ReaderPalette.tintDialog(this, prompt);
                 } else {
                     message("找不到链接指向的本地文件");
                 }
@@ -681,6 +680,16 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
     }
 
     private final class ReaderBridge {
+        @JavascriptInterface public String getReaderPaletteChoice() {
+            return ReaderPalette.choice(prefs);
+        }
+
+        @JavascriptInterface public void setReaderPalette(String palette) {
+            if (ReaderPalette.save(prefs, palette)) runOnUiThread(() -> {
+                if (!isDestroyed()) applyAppearance();
+            });
+        }
+
         @JavascriptInterface public void closeBackupHome() {
             runOnUiThread(() -> {
                 if (current != null) return;

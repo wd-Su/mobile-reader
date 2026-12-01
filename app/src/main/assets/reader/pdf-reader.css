@@ -113,7 +113,7 @@
 }
 
 .pdf-text-layer .markedContent { display: contents; }
-.pdf-text-layer ::selection { background: rgb(44 142 212 / .35); }
+.pdf-text-layer ::selection { background: var(--pdf-selection, #23685845); }
 .pdf-select-text .pdf-bitmap { -webkit-user-select: none; user-select: none; }
 
 .pdf-search-highlights {

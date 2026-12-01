@@ -28,6 +28,7 @@
   <script defer src="assistant-context.js"></script>
   <script defer src="assistant.js"></script>
   <script defer src="search.js"></script>
+  <script defer src="reader-palette.js"></script>
   <script defer src="reader.js"></script>
   <script defer src="book-search.js"></script>
   <script defer src="reading-tools.js"></script>
@@ -77,13 +78,25 @@
           <button type="button" id="scale-up" aria-label="放大">＋</button>
         </div>
       </div>
+      <details id="reader-palette">
+        <summary>阅读配色 <span id="palette-current"></span></summary>
+        <fieldset class="palette-choices" aria-label="阅读配色"></fieldset>
+        <div id="palette-custom" hidden>
+          <input id="palette-picker" type="color" aria-label="自定义颜色选择器">
+          <label for="palette-hex">色值</label>
+          <input id="palette-hex" type="text" maxlength="7" placeholder="#RRGGBB" autocapitalize="characters"
+            spellcheck="false" autocomplete="off" aria-describedby="palette-notice">
+          <button type="button" id="palette-apply">应用</button>
+        </div>
+        <p id="palette-notice" role="status"></p>
+      </details>
       <div class="tool-grid">
         <button type="button" data-tool="search">书内查找</button>
         <button type="button" data-tool="bookmark">添加书签</button>
         <button type="button" data-tool="point">定点批注</button>
         <button type="button" data-tool="notes">书签与批注</button>
         <button type="button" data-tool="fullscreen">全屏阅读</button>
-        <button type="button" data-tool="theme">阅读主题</button>
+        <button type="button" data-tool="theme">日夜模式</button>
         <button type="button" data-tool="sessions">本书会话</button>
         <button type="button" data-tool="assistant">AI 设置</button>
       </div>

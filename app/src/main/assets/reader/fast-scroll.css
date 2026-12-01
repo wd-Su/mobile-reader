@@ -18,7 +18,7 @@
   bottom: 5px;
   width: 2px;
   border-radius: 2px;
-  background: var(--muted);
+  background: var(--accent);
   opacity: 0;
   transition: opacity .18s;
 }
@@ -43,7 +43,7 @@
   bottom: 9px;
   width: 3px;
   border-radius: 12px;
-  background-color: var(--muted);
+  background-color: var(--accent);
   opacity: 0;
   transition: width .16s, opacity .16s, top .16s, bottom .16s;
 }
@@ -77,7 +77,7 @@
   max-width: min(70vw, 20rem);
   padding: 7px 12px;
   border-radius: 9px;
-  background: var(--text);
+  background: var(--accent);
   color: var(--paper);
   box-shadow: 0 2px 10px #0003;
   pointer-events: none;

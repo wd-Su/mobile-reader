@@ -512,6 +512,7 @@ function toggleContents() {
 
 function setDark(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  window.readerPalette.applyMode();
 }
 
 function setFontSize(size, x = innerWidth / 2, y = innerHeight / 2) {
