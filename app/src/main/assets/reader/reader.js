@@ -560,6 +560,8 @@ async function open({id, title, format = 'markdown', position = 0, anchor = '', 
     .then(result => {
       if (opening !== controller || controller.signal.aborted || !/^[0-9a-f]{64}$/.test(result?.sha256)) return;
       bookFingerprint = result.sha256;
+      window.readerAssistant?.identityReady?.({id: 'sha256:' + result.sha256, sha256: result.sha256,
+        legacyIds: [bookKey(id), id]});
       if (window.readerAnnotations?.identityReady) window.readerAnnotations.identityReady();
       else window.readerAnnotations?.refresh();
     }).catch(() => { /* The existing URI anchor remains available if the source is temporarily unreadable. */ });
@@ -650,4 +652,16 @@ contents.addEventListener('click', (event) => {
   }
 });
 
-window.reader = {open, jumpTo, toggleContents, closeContents, setFontSize, setDark, diagnostics};
+function assistantMetadata(location, selectionEnd) {
+  return window.readerAssistantContext.metadata(location, selectionEnd, activeDocument, book,
+    pdfSession?.diagnostics().pageCount);
+}
+
+function assistantReadingSource() {
+  const location = readingLocation();
+  if (!location || book.hidden) return null;
+  return {title: location.title, location, meta: assistantMetadata(location)};
+}
+
+window.reader = {open, jumpTo, toggleContents, closeContents, setFontSize, setDark, diagnostics,
+  assistantMetadata, assistantReadingSource};

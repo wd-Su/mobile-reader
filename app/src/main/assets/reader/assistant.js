@@ -2,7 +2,6 @@
 
 window.readerAssistant = (() => {
   const MAX_SELECTION = 8000;
-  const MAX_CONTEXT = 6000;
   const MAX_QUESTION = 2000;
   const dialog = document.createElement('dialog');
   dialog.className = 'assistant-dialog';
@@ -24,7 +23,7 @@ window.readerAssistant = (() => {
           <blockquote></blockquote>
           <button type="button" data-action="location">回到提问位置</button>
         </details>
-        <label class="assistant-context"><input type="checkbox" checked><span></span></label>
+        <div class="assistant-context-host"></div>
         <p class="assistant-destination"></p>
         <div class="assistant-messages" role="log" aria-live="polite"></div>
         <p class="assistant-status" role="status"></p>
@@ -40,9 +39,6 @@ window.readerAssistant = (() => {
   const messages = dialog.querySelector('.assistant-messages');
   const excerpt = dialog.querySelector('.assistant-excerpt');
   const quote = excerpt.querySelector('blockquote');
-  const contextLabel = dialog.querySelector('.assistant-context');
-  const contextToggle = contextLabel.querySelector('input');
-  const contextCount = contextLabel.querySelector('span');
   const destination = dialog.querySelector('.assistant-destination');
   const question = dialog.querySelector('textarea');
   const sendButton = dialog.querySelector('button[type="submit"]');
@@ -54,11 +50,13 @@ window.readerAssistant = (() => {
   const form = dialog.querySelector('form');
   const store = window.readerAssistantHistory;
   let session = null;
+  let readingAtEntry = null;
   let source = {};
   let turns = [];
   let configuration = {configured: false};
   let active = null;
   let viewSerial = 0;
+  const contextPanel = window.readerAssistantContext.mount(dialog.querySelector('.assistant-context-host'), () => turns);
 
   const md = window.markdownit({html: false, linkify: true}).use(window.texmath, {
     engine: window.katex,
@@ -103,8 +101,8 @@ window.readerAssistant = (() => {
 
   function bounded(value, maximum) {
     const text = String(value ?? '');
-    const end = text.charCodeAt(maximum - 1);
-    return text.slice(0, end >= 0xD800 && end <= 0xDBFF ? maximum - 1 : maximum);
+    if (text.length <= maximum) return text;
+    return text.slice(0, maximum - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
   }
 
   function newId() {
@@ -115,27 +113,9 @@ window.readerAssistant = (() => {
   function setBusy(busy) {
     sendButton.disabled = busy;
     question.disabled = busy;
-    contextToggle.disabled = busy;
+    contextPanel.setBusy(busy);
     cancelButton.hidden = !busy;
     dialog.setAttribute('aria-busy', String(busy));
-  }
-
-  function recentHistory() {
-    const recent = [];
-    let remaining = 16000;
-    for (let i = turns.length - 1; i >= 0 && recent.length < 8 && remaining > 0; i--) {
-      const turn = turns[i];
-      if (turn.state !== 'complete') continue;
-      const answer = bounded(turn.answer, remaining);
-      recent.unshift({role: 'assistant', content: answer});
-      remaining -= answer.length;
-      if (remaining > 0) {
-        const prompt = bounded(turn.question, remaining);
-        recent.unshift({role: 'user', content: prompt});
-        remaining -= prompt.length;
-      }
-    }
-    return recent;
   }
 
   function configure(info) {
@@ -143,7 +123,7 @@ window.readerAssistant = (() => {
     if (configuration.configured) {
       let host;
       try { host = new URL(configuration.endpoint).host; } catch (_) { host = configuration.endpoint; }
-      destination.textContent = `发送到 ${host} · ${configuration.model}，包含当前对话。`;
+      destination.textContent = `发送到 ${host} · ${configuration.model}`;
     } else {
       destination.textContent = configuration.storageError
         ? '无法读取加密配置，请在设置中重新填写。' : '先在设置中填写 API 地址、模型和 API Key。';
@@ -232,6 +212,7 @@ window.readerAssistant = (() => {
     ++viewSerial;
     cancel();
     session = null;
+    readingAtEntry = null;
     dialog.close();
     return true;
   }
@@ -245,7 +226,7 @@ window.readerAssistant = (() => {
     if (!dialog.open) dialog.showModal();
   }
 
-  function showConversation(record, savedTurns) {
+  function showConversation(record, savedTurns, resumed = false) {
     store.bindRecord(record, readingLocation());
     session = record;
     source = record.source;
@@ -259,9 +240,7 @@ window.readerAssistant = (() => {
     excerpt.querySelector('summary').textContent = [locationLabel(source.location),
       source.selection ? '选文 ' + source.selection.length + ' 字' : '原始提问位置'].filter(Boolean).join(' · ');
     excerpt.open = false;
-    contextLabel.hidden = !source.context;
-    contextToggle.checked = record.includeContext !== false;
-    contextCount.textContent = '附带附近上下文 · ' + source.context.length + ' 字';
+    contextPanel.reset(source, {resumed, reading: readingAtEntry, options: record.contextOptions});
     setBusy(false);
     readConfiguration();
     display(false);
@@ -274,12 +253,14 @@ window.readerAssistant = (() => {
     const location = input.location || readingLocation();
     if (!location?.id) return;
     const snapshot = {...input, location, selection: bounded(input.selection, MAX_SELECTION),
-      context: bounded(input.context, MAX_CONTEXT), title: bounded(input.title || location.title, 300)};
+      title: bounded(input.title || location.title, 300)};
+    readingAtEntry = snapshot;
     showConversation({id: newId(), bookId: location.id, title: '', source: snapshot}, []);
   }
 
   async function identityReady(location) {
     if (!location?.sha256) return;
+    contextPanel.identityReady(location, dialog.open && library.hidden);
     store.bindRecord(session, location);
     try {
       await store.bindBook(location);
@@ -294,6 +275,7 @@ window.readerAssistant = (() => {
     const token = ++viewSerial;
     const location = readingLocation();
     if (!location?.id) return;
+    if (!dialog.open) readingAtEntry = window.reader.assistantReadingSource();
     session = null;
     sessionList.replaceChildren();
     libraryStatus.textContent = '正在读取会话…';
@@ -318,7 +300,7 @@ window.readerAssistant = (() => {
           const opened = ++viewSerial;
           try {
             const saved = await store.getTurns(record.id);
-            if (opened === viewSerial && sameBook(record.source.location, readingLocation())) showConversation(record, saved);
+            if (opened === viewSerial && sameBook(record.source.location, readingLocation())) showConversation(record, saved, true);
           } catch (_) { if (opened === viewSerial) libraryStatus.textContent = '无法读取此会话。'; }
         });
         const remove = document.createElement('button');
@@ -364,19 +346,17 @@ window.readerAssistant = (() => {
     const previous = turns.at(-1);
     const retry = previous && previous.state !== 'complete' && previous.question === text;
     const requestId = newId();
-    const payload = {
-      requestId, title: source.title, selection: source.selection,
-      context: contextToggle.checked ? source.context : '', question: text, history: recentHistory(),
-    };
+    const {sourceText, spoilerSafe, history, scope} = contextPanel.packet();
+    const payload = {requestId, sourceText, spoilerSafe, question: text, history};
     const turn = {id: retry ? previous.id : newId(), sessionId: session.id,
       order: retry ? previous.order : turns.length, createdAt: Date.now(),
-      question: text, answer: '', state: 'pending', requestId};
+      question: text, answer: '', state: 'pending', requestId, scope};
     if (retry) turns[turns.length - 1] = turn;
     else turns.push(turn);
     store.bindRecord(session, current);
     session.title ||= bounded(text, 64);
     session.updatedAt = Date.now();
-    session.includeContext = contextToggle.checked;
+    session.contextOptions = contextPanel.options();
     active = {turn, sessionId: session.id};
     setBusy(true);
     drawTurn(turn).scrollIntoView({block: 'nearest'});
@@ -393,7 +373,7 @@ window.readerAssistant = (() => {
   });
   dialog.querySelector('[data-action="sessions"]').addEventListener('click', openHistory);
   dialog.querySelector('[data-action="new"]').addEventListener('click', () =>
-    open(window.reader.assistantReadingSource?.() || {location: readingLocation()}));
+    open(readingAtEntry || window.reader.assistantReadingSource() || {location: readingLocation()}));
   dialog.querySelector('[data-action="location"]').addEventListener('click', () => {
     const target = source.location;
     const current = readingLocation();

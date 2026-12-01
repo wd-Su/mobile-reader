@@ -657,7 +657,9 @@ window.readerAnnotations = (() => {
     const excerpt = aiExcerpt(record);
     const detail = {
       text: excerpt.text || record.quote,
-      context: excerpt.context,
+      before: excerpt.before,
+      after: excerpt.after,
+      meta: window.reader.assistantMetadata(record.location, excerpt.end),
       title: record.location.title,
       location: record.location,
     };
@@ -689,24 +691,29 @@ window.readerAnnotations = (() => {
 
   function aiExcerpt(record) {
     const range = resolveText(record.anchor);
-    if (!range) return {text: record.quote, context: record.quote};
+    if (!range) return {text: record.quote, before: '', after: '', end: null};
     const expanded = range.cloneRange();
     const mathAt = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest('.katex,math');
     const startMath = mathAt(range.startContainer);
     const endMath = mathAt(range.endContainer);
     if (startMath && root.contains(startMath)) expanded.setStartBefore(startMath);
     if (endMath && root.contains(endMath)) expanded.setEndAfter(endMath);
+    const container = record.location.format === 'pdf' ? root.querySelector('.pdf-text-layer') : root;
+    if (!container?.contains(expanded.startContainer) || !container.contains(expanded.endContainer)) {
+      return {text: record.quote, before: '', after: '', end: null};
+    }
     const before = expanded.cloneRange();
-    before.selectNodeContents(root);
+    before.selectNodeContents(container);
     before.setEnd(expanded.startContainer, expanded.startOffset);
     const after = expanded.cloneRange();
-    after.selectNodeContents(root);
+    after.selectNodeContents(container);
     after.setStart(expanded.endContainer, expanded.endOffset);
     const clean = (value) => value.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     const text = clean(aiText(expanded.cloneContents()));
-    const leading = clean(aiText(before.cloneContents())).slice(-800);
-    const trailing = clean(aiText(after.cloneContents())).slice(0, 800);
-    return {text, context: [leading, text, trailing].filter(Boolean).join('\n\n')};
+    const leading = clean(aiText(before.cloneContents())).slice(-3000);
+    const trailing = clean(aiText(after.cloneContents())).slice(0, 3000);
+    expanded.collapse(false);
+    return {text, before: leading, after: trailing, end: expanded};
   }
 
   function locationLabel(location) {

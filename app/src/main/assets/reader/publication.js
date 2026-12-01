@@ -315,7 +315,7 @@
     const toc = contents.length ? contents : sections.map((section) => ({
       path: section.path, anchor: '', title: section.title, level: 1,
     }));
-    return {id, format, title: manifest.title || title, sections, toc, indexes};
+    return {id, format, title: manifest.title || title, sections, toc, indexes, hasToc: contents.length > 0};
   }
 
   function indexOf(model, path) {

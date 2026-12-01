@@ -34,8 +34,6 @@
 .assistant-excerpt { margin-bottom: .65rem; }
 .assistant-excerpt summary { color: var(--accent); cursor: pointer; }
 .assistant-excerpt blockquote { margin: .55rem 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
-.assistant-context { display: flex; align-items: flex-start; gap: .4rem; font-size: .84rem; color: var(--muted); }
-.assistant-context input { margin-top: .35rem; accent-color: var(--accent); }
 .assistant-destination, .assistant-status { margin: .5rem 0; color: var(--muted); font-size: .8rem; }
 .assistant-message { margin: 1rem 0 1.35rem; }
 .assistant-message-label { margin: 0 0 .3rem; color: var(--muted); font-size: .8rem; font-weight: 600; }
