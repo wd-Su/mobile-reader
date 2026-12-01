@@ -36,14 +36,15 @@ import java.util.function.Consumer;
 final class ReaderBackup implements AutoCloseable {
     static final int REQUEST_EXPORT = 4813;
     static final int REQUEST_IMPORT = 4814;
+    static final int REQUEST_CONVERSATION = 4815;
     static final int MAX_BYTES = 32 * 1024 * 1024;
     private static final int MAX_BASE64_CHARS = 48 * 1024;
     private static final Uri DOWNLOADS = DocumentsContract.buildDocumentUri(
             "com.android.externalstorage.documents", "primary:Download");
 
     interface Listener {
-        void onExportReady(String token);
-        void onExportChunkWritten(String token, int nextSequence);
+        void onExportReady(String action, String token);
+        void onExportChunkWritten(String action, String token, int nextSequence);
         void onImportReady(String token);
         void onFinished(String action, boolean success, String message);
     }
@@ -71,17 +72,17 @@ final class ReaderBackup implements AutoCloseable {
     }
 
     void requestExport() {
-        activity.runOnUiThread(() -> choose(true));
+        activity.runOnUiThread(() -> choose(REQUEST_EXPORT, null));
     }
 
     void requestImport() {
-        activity.runOnUiThread(() -> choose(false));
+        activity.runOnUiThread(() -> choose(REQUEST_IMPORT, null));
     }
 
     boolean onActivityResult(int request, int result, Intent data) {
-        if (request != REQUEST_EXPORT && request != REQUEST_IMPORT) return false;
+        if (request != REQUEST_EXPORT && request != REQUEST_IMPORT && request != REQUEST_CONVERSATION) return false;
         if (closed) return true;
-        String action = request == REQUEST_EXPORT ? "export" : "import";
+        String action = actionFor(request);
         synchronized (lock) {
             if (!picking || pendingRequest != request) {
                 finished(action, false, "操作已中断，请重新选择");
@@ -93,12 +94,12 @@ final class ReaderBackup implements AutoCloseable {
             synchronized (lock) {
                 picking = false;
             }
-            finished(action, false, "已取消" + (request == REQUEST_EXPORT ? "导出" : "导入"));
+            finished(action, false, request == REQUEST_IMPORT ? "已取消导入" : "已取消导出");
             return true;
         }
         Uri uri = data.getData();
         execute(() -> {
-            if (request == REQUEST_EXPORT) prepareExport(uri);
+            if (request != REQUEST_IMPORT) prepareExport(uri, action);
             else prepareImport(uri);
         });
         return true;
@@ -131,49 +132,66 @@ final class ReaderBackup implements AutoCloseable {
         worker.shutdown();
     }
 
-    private void choose(boolean export) {
+    private static String actionFor(int request) {
+        if (request == REQUEST_CONVERSATION) return "conversation";
+        return request == REQUEST_EXPORT ? "export" : "import";
+    }
+
+    private static String conversationName(String title) {
+        String cleaned = (title == null ? "" : title)
+                .replaceAll("[\\p{Cc}\\p{Cf}\\\\/:*?\"<>|]", " ")
+                .replaceAll("\\s+", " ").trim();
+        int count = Math.min(36, cleaned.codePointCount(0, cleaned.length()));
+        cleaned = cleaned.substring(0, cleaned.offsetByCodePoints(0, count)).trim();
+        return cleaned.isEmpty() ? "阅读问答" : "阅读问答-" + cleaned;
+    }
+
+    private void choose(int request, String title) {
         if (closed || activity.isFinishing()) return;
+        boolean export = request != REQUEST_IMPORT;
+        boolean conversation = request == REQUEST_CONVERSATION;
         synchronized (lock) {
             if (picking || exporting != null || importing != null) {
-                finished(export ? "export" : "import", false, "请先完成当前备份操作");
+                finished(actionFor(request), false, "请先完成当前文件操作");
                 return;
             }
             picking = true;
-            pendingRequest = export ? REQUEST_EXPORT : REQUEST_IMPORT;
+            pendingRequest = request;
         }
         Intent intent = new Intent(export ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(export ? "application/json" : "*/*")
+                .setType(conversation ? "text/markdown" : export ? "application/json" : "*/*")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                         | (export ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0));
         intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS);
         if (export) {
             String date = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
-            intent.putExtra(Intent.EXTRA_TITLE, "阅读器批注备份-" + date + ".json");
+            intent.putExtra(Intent.EXTRA_TITLE, conversation ? conversationName(title) + "-" + date + ".md"
+                    : "阅读器批注备份-" + date + ".json");
         } else {
             intent.putExtra(Intent.EXTRA_TITLE, "选择阅读器批注备份 JSON");
             intent.putExtra(Intent.EXTRA_MIME_TYPES,
                     new String[]{"application/json", "text/json", "text/plain", "application/octet-stream"});
         }
         try {
-            activity.startActivityForResult(intent, export ? REQUEST_EXPORT : REQUEST_IMPORT);
+            activity.startActivityForResult(intent, request);
         } catch (ActivityNotFoundException | SecurityException e) {
             synchronized (lock) {
                 picking = false;
                 pendingRequest = 0;
             }
-            finished(export ? "export" : "import", false, "无法打开系统文件选择器");
+            finished(actionFor(request), false, "无法打开系统文件选择器");
         }
     }
 
-    private void prepareExport(Uri target) {
+    private void prepareExport(Uri target, String action) {
         ExportSession session = null;
         File temporary = null;
         try {
             if (closed) return;
             ensureEmptyTarget(target);
-            temporary = File.createTempFile("reader-backup-export-", ".json", activity.getCacheDir());
-            session = new ExportSession(target, temporary);
+            temporary = File.createTempFile("reader-backup-export-", ".tmp", activity.getCacheDir());
+            session = new ExportSession(target, temporary, action);
             temporary = null;
             synchronized (lock) {
                 if (closed) {
@@ -184,15 +202,15 @@ final class ReaderBackup implements AutoCloseable {
                 picking = false;
             }
             String token = session.token;
-            notifyListener(callback -> callback.onExportReady(token));
+            notifyListener(callback -> callback.onExportReady(action, token));
         } catch (IOException | RuntimeException e) {
             synchronized (lock) {
                 if (exporting == session) exporting = null;
                 picking = false;
             }
             discard(session);
-            finished("export", false, e instanceof BackupException ? e.getMessage()
-                    : "无法准备备份文件，请检查存储空间");
+            finished(action, false, e instanceof BackupException ? e.getMessage()
+                    : "无法准备导出文件，请检查存储空间");
         } finally {
             if (temporary != null) temporary.delete();
         }
@@ -262,7 +280,7 @@ final class ReaderBackup implements AutoCloseable {
                 if (last) commitExport(session);
                 else {
                     int nextSequence = session.sequence;
-                    notifyListener(callback -> callback.onExportChunkWritten(token, nextSequence));
+                    notifyListener(callback -> callback.onExportChunkWritten(session.action, token, nextSequence));
                 }
             } catch (IOException | RuntimeException e) {
                 failExport(session, e instanceof BackupException ? e.getMessage() : "备份写入失败，请重新导出");
@@ -289,7 +307,7 @@ final class ReaderBackup implements AutoCloseable {
             if (exporting == session) exporting = null;
         }
         session.file.delete();
-        finished("export", true, "备份已保存");
+        finished(session.action, true, "conversation".equals(session.action) ? "会话已导出为 Markdown" : "备份已保存");
     }
 
     private boolean current(ExportSession session) {
@@ -304,7 +322,7 @@ final class ReaderBackup implements AutoCloseable {
             exporting = null;
         }
         discard(session);
-        finished("export", false, message);
+        finished(session.action, false, message);
     }
 
     private void discard(ExportSession session) {
@@ -405,6 +423,10 @@ final class ReaderBackup implements AutoCloseable {
     }
 
     public final class Bridge {
+        @JavascriptInterface public void requestConversationExport(String title) {
+            activity.runOnUiThread(() -> choose(REQUEST_CONVERSATION, title));
+        }
+
         @JavascriptInterface public void requestExport() {
             ReaderBackup.this.requestExport();
         }
@@ -434,6 +456,7 @@ final class ReaderBackup implements AutoCloseable {
 
     private static final class ExportSession {
         final String token = UUID.randomUUID().toString();
+        final String action;
         final Uri target;
         final File file;
         final FileOutputStream output;
@@ -441,9 +464,10 @@ final class ReaderBackup implements AutoCloseable {
         long length;
         boolean pending;
 
-        ExportSession(Uri target, File file) throws IOException {
+        ExportSession(Uri target, File file, String action) throws IOException {
             this.target = target;
             this.file = file;
+            this.action = action;
             this.output = new FileOutputStream(file);
         }
     }

@@ -55,6 +55,47 @@ window.readerAssistantHistory = (() => {
     return (await result(index.getAll(sessionId))).sort((a, b) => a.order - b.order);
   }
 
+  // Read one consistent snapshot. A cursor releases source/context objects as each record is processed.
+  async function visitForExport(location, sessionId, beginSession) {
+    const db = await database();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(['sessions', 'turns']);
+      const sessions = tx.objectStore('sessions');
+      const turns = tx.objectStore('turns').index('sessionId');
+      const ids = new Set([location.id, ...(location.legacyIds || [])]);
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error || new Error('读取会话时已中断'));
+      function visit(record) {
+        if (!record || !ids.has(record.bookId)) return;
+        const appendTurn = beginSession(record);
+        const request = turns.openCursor(IDBKeyRange.only(record.id));
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return;
+          try { appendTurn(cursor.value); cursor.continue(); }
+          catch (error) { reject(error); tx.abort(); }
+        };
+      }
+      if (sessionId) {
+        const request = sessions.get(sessionId);
+        request.onsuccess = () => {
+          try { visit(request.result); } catch (error) { reject(error); tx.abort(); }
+        };
+      } else {
+        const index = sessions.index('bookId');
+        for (const id of ids) {
+          const request = index.openCursor(IDBKeyRange.only(id));
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            try { visit(cursor.value); cursor.continue(); }
+            catch (error) { reject(error); tx.abort(); }
+          };
+        }
+      }
+    });
+  }
+
   function startTurn(session, turn) {
     return write((sessions, turns) => { sessions.put(session); turns.put(turn); });
   }
@@ -106,5 +147,5 @@ window.readerAssistantHistory = (() => {
     });
   }
 
-  return {list, getTurns, startTurn, finishTurn, remove, bindRecord, bindBook};
+  return {list, getTurns, startTurn, finishTurn, remove, bindRecord, bindBook, visitForExport};
 })();

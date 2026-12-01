@@ -12,8 +12,10 @@ window.readerAssistant = (() => {
         <h2>阅读问答</h2>
         <div><button type="button" data-action="sessions">会话</button><button type="button" data-action="settings">设置</button><button type="button" data-action="close">关闭</button></div>
       </header>
+      <p class="assistant-export-status" role="status"></p>
       <section class="assistant-library" hidden>
         <button type="button" data-action="new">新建会话</button>
+        <button type="button" data-action="export-book" disabled>导出本书全部会话</button>
         <p class="assistant-library-status" role="status"></p>
         <div class="assistant-session-list"></div>
       </section>
@@ -26,6 +28,7 @@ window.readerAssistant = (() => {
         <div class="assistant-context-host"></div>
         <p class="assistant-destination"></p>
         <div class="assistant-messages" role="log" aria-live="polite"></div>
+        <button type="button" data-action="export-session" hidden>导出当前会话</button>
         <p class="assistant-status" role="status"></p>
       </div>
       <form class="assistant-form">
@@ -49,6 +52,9 @@ window.readerAssistant = (() => {
   const sessionList = dialog.querySelector('.assistant-session-list');
   const form = dialog.querySelector('form');
   const store = window.readerAssistantHistory;
+  const exportStatus = dialog.querySelector('.assistant-export-status');
+  const exportSession = dialog.querySelector('[data-action="export-session"]');
+  const exportBook = dialog.querySelector('[data-action="export-book"]');
   let session = null;
   let readingAtEntry = null;
   let source = {};
@@ -56,6 +62,18 @@ window.readerAssistant = (() => {
   let configuration = {configured: false};
   let active = null;
   let viewSerial = 0;
+  let exporting = false;
+  const exporter = window.readerAssistantExport.controller(store, (busy, message) => {
+    exporting = busy;
+    exportStatus.textContent = message;
+    updateExports();
+  });
+
+  function updateExports() {
+    exportSession.hidden = !turns.length;
+    exportSession.disabled = exporting || !!active;
+    exportBook.disabled = exporting || !sessionList.children.length;
+  }
   const contextPanel = window.readerAssistantContext.mount(dialog.querySelector('.assistant-context-host'), () => turns);
 
   const md = window.markdownit({html: false, linkify: true}).use(window.texmath, {
@@ -115,6 +133,7 @@ window.readerAssistant = (() => {
     question.disabled = busy;
     contextPanel.setBusy(busy);
     cancelButton.hidden = !busy;
+    updateExports();
     dialog.setAttribute('aria-busy', String(busy));
   }
 
@@ -123,7 +142,7 @@ window.readerAssistant = (() => {
     if (configuration.configured) {
       let host;
       try { host = new URL(configuration.endpoint).host; } catch (_) { host = configuration.endpoint; }
-      destination.textContent = `发送到 ${host} · ${configuration.model}`;
+      destination.textContent = [`发送到 ${host}`, configuration.model, configuration.personaName].filter(Boolean).join(' · ');
     } else {
       destination.textContent = configuration.storageError
         ? '无法读取加密配置，请在设置中重新填写。' : '先在设置中填写 API 地址、模型和 API Key。';
@@ -218,6 +237,7 @@ window.readerAssistant = (() => {
   }
 
   function display(historyMode) {
+    if (!exporting) exportStatus.textContent = '';
     library.hidden = !historyMode;
     content.hidden = historyMode;
     form.hidden = historyMode;
@@ -278,6 +298,7 @@ window.readerAssistant = (() => {
     if (!dialog.open) readingAtEntry = window.reader.assistantReadingSource();
     session = null;
     sessionList.replaceChildren();
+    updateExports();
     libraryStatus.textContent = '正在读取会话…';
     display(true);
     try {
@@ -313,6 +334,7 @@ window.readerAssistant = (() => {
           try {
             await store.remove(record.id);
             row.remove();
+            updateExports();
             if (!sessionList.children.length) libraryStatus.textContent = '本书还没有会话。';
           } catch (_) {
             remove.disabled = resume.disabled = false;
@@ -322,6 +344,7 @@ window.readerAssistant = (() => {
         row.append(resume, remove);
         sessionList.append(row);
       }
+      updateExports();
     } catch (_) {
       if (token === viewSerial) libraryStatus.textContent = '无法读取本机的会话记录。';
     }
@@ -372,6 +395,10 @@ window.readerAssistant = (() => {
     catch (_) { receive({requestId, state: 'error', message: '无法提交问题，可重新发送。'}); }
   });
   dialog.querySelector('[data-action="sessions"]').addEventListener('click', openHistory);
+  exportBook.addEventListener('click', () => exporter.start(readingLocation(), null));
+  exportSession.addEventListener('click', () => {
+    if (session && !active) exporter.start(source.location, session.id);
+  });
   dialog.querySelector('[data-action="new"]').addEventListener('click', () =>
     open(readingAtEntry || window.reader.assistantReadingSource() || {location: readingLocation()}));
   dialog.querySelector('[data-action="location"]').addEventListener('click', () => {
@@ -392,5 +419,7 @@ window.readerAssistant = (() => {
     const href = link.getAttribute('href');
     if (/^(https?:|mailto:|tel:)/i.test(href)) window.ReaderHost?.openLink(href);
   });
-  return {open, openHistory, close, identityReady, isOpen: () => dialog.open, receive, configure};
+  return {open, openHistory, close, identityReady, isOpen: () => dialog.open, receive, configure,
+    onExportReady: exporter.onExportReady, onExportChunkWritten: exporter.onExportChunkWritten,
+    onFinished: exporter.onFinished};
 })();

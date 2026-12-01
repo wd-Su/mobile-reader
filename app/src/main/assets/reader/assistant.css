@@ -27,6 +27,8 @@
 .assistant-content { flex: 1; min-height: 0; overflow: auto; padding: .8rem 1rem; overscroll-behavior: contain; }
 .assistant-library { flex: 1; min-height: 0; overflow: auto; padding: .85rem 1rem; }
 .assistant-library-status, .assistant-turn-state { color: var(--muted); font-size: .85rem; }
+.assistant-export-status { margin: .45rem 1rem; color: var(--muted); font-size: .85rem; }
+.assistant-export-status:empty { display: none; }
 .assistant-history-row { display: flex; align-items: center; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .assistant-history-resume { flex: 1; min-width: 0; text-align: left; }
 .assistant-history-resume strong, .assistant-history-resume span { display: block; overflow-wrap: anywhere; }

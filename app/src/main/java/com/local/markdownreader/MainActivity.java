@@ -573,23 +573,24 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
             welcome.setVisibility(View.GONE);
             web.setVisibility(View.VISIBLE);
         }
-        backupCallback("open()");
+        fileCallback("annotation", "open()");
     }
 
-    private void backupCallback(String expression) {
-        if (ready && !isDestroyed()) web.evaluateJavascript("window.readerAnnotationBackup?." + expression, null);
+    private void fileCallback(String action, String expression) {
+        String receiver = "conversation".equals(action) ? "readerAssistant" : "readerAnnotationBackup";
+        if (ready && !isDestroyed()) web.evaluateJavascript("window." + receiver + "?." + expression, null);
     }
 
-    @Override public void onExportReady(String token) {
-        backupCallback("onExportReady(" + JSONObject.quote(token) + ")");
+    @Override public void onExportReady(String action, String token) {
+        fileCallback(action, "onExportReady(" + JSONObject.quote(token) + ")");
     }
 
-    @Override public void onExportChunkWritten(String token, int nextSequence) {
-        backupCallback("onExportChunkWritten(" + JSONObject.quote(token) + "," + nextSequence + ")");
+    @Override public void onExportChunkWritten(String action, String token, int nextSequence) {
+        fileCallback(action, "onExportChunkWritten(" + JSONObject.quote(token) + "," + nextSequence + ")");
     }
 
     @Override public void onImportReady(String token) {
-        backupCallback("onImportReady(" + JSONObject.quote(token) + ")");
+        fileCallback("import", "onImportReady(" + JSONObject.quote(token) + ")");
     }
 
     @Override public void onFinished(String action, boolean success, String resultMessage) {
@@ -597,7 +598,7 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
             if (!success) message(resultMessage);
             return;
         }
-        backupCallback("onFinished(" + JSONObject.quote(action) + "," + success + "," + JSONObject.quote(resultMessage) + ")");
+        fileCallback(action, "onFinished(" + JSONObject.quote(action) + "," + success + "," + JSONObject.quote(resultMessage) + ")");
     }
 
     private void openLink(String link, boolean offerFolder) {

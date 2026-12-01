@@ -11,7 +11,9 @@ A local document reader for Android 8.0 and later. It opens Markdown, EPUB, PDF,
 3. **Spoiler protection** is remembered per book. It excludes text after the selection, later entries in the table of contents, and prior exchanges that could reveal later material. If you go back to an earlier chapter and resume a chat, its reading context is limited to that earlier position. The model may still recall later events from its own knowledge.
 4. Open **Reading tools → Chats for this book** (阅读工具 → 本书会话) to start, resume, or delete a chat. Saved answers render Markdown and math when reopened. Opening a chat reads local data only. Sending a question can include up to four recent complete exchanges within a combined 16,000-character limit. Turn off **Recent conversation** to ask an independent question.
 
-Chats are stored in the app's local data. Annotation backups cover highlights, notes, and bookmarks. Clearing app data or uninstalling the app removes local chats.
+To keep questions and answers as reading notes, tap **Export current chat** (导出当前会话) at the bottom of a conversation, or **Export all chats for this book** (导出本书全部会话) in the chat list. The system file picker opens in Download and lets you choose the name and location. The Markdown file includes the book title, reading position, original selection when available, timestamps, and each question and answer. Equations and code blocks keep their Markdown formatting. Each file can be up to 32 MiB.
+
+Clearing app data or uninstalling the app removes local chats. Exported Markdown can be opened in this reader or any Markdown editor. Importing it as a resumable chat is currently unsupported. Annotation backups restore highlights, notes, and bookmarks.
 
 ## Project layout
 
@@ -37,3 +39,5 @@ Install JDK 17 or 21, Android SDK Platform 35, and Build-Tools 34.0.0. Open the 
 On macOS or Linux, run `./gradlew assembleDebug`. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 The assistant’s browser regression tests use a local mock service. Install Python and Playwright (`python -m pip install playwright` and `python -m playwright install chromium`), then run `python -m unittest discover -s tests` from the repository root.
+
+Run `node --test tests/assistant-export.test.cjs` to check transcript formatting, file size limits, and chunked writes.
