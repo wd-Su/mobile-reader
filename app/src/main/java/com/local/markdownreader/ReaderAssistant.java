@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -67,7 +69,7 @@ final class ReaderAssistant implements AutoCloseable {
         }
 
         @JavascriptInterface public void submit(String source) {
-            if (closed || source == null || source.length() > 220000) return;
+            if (closed || source == null || source.length() > 300000) return;
             try {
                 JSONObject submission = new JSONObject(source);
                 String id = submission.optString("requestId");
@@ -85,10 +87,10 @@ final class ReaderAssistant implements AutoCloseable {
         }
 
         @JavascriptInterface public void cancel(String id) {
-            Job job = active;
-            if (job != null && job.id.equals(id)) {
+            synchronized (ReaderAssistant.this) {
+                if (active == null || !active.id.equals(id)) return;
                 cancelActive();
-                deliver(job.id, "cancelled", "", "已停止回答");
+                deliver(id, "cancelled", "", "已停止回答");
             }
         }
     }
@@ -96,6 +98,7 @@ final class ReaderAssistant implements AutoCloseable {
     private JSONObject publicSettings() {
         JSONObject info = new JSONObject();
         try {
+            info.put("persona", settings.persona());
             AssistantSettings.Value value = settings.read();
             info.put("configured", value.configured()).put("endpoint", value.endpoint()).put("model", value.model());
         } catch (Exception ignored) {
@@ -109,7 +112,7 @@ final class ReaderAssistant implements AutoCloseable {
         if (closed || activity.isFinishing() || (configuration != null && configuration.isShowing())) return;
         AssistantSettings.Value previous;
         try { previous = settings.read(); }
-        catch (Exception unavailable) { previous = new AssistantSettings.Value("", "", ""); }
+        catch (Exception unavailable) { previous = new AssistantSettings.Value("", "", "", settings.persona()); }
         AssistantSettings.Value saved = previous;
         int spacing = Math.round(18 * activity.getResources().getDisplayMetrics().density);
         LinearLayout fields = new LinearLayout(activity);
@@ -122,8 +125,18 @@ final class ReaderAssistant implements AutoCloseable {
         EditText key = field(fields, "API Key", saved.apiKey().isEmpty() ? "输入 API Key" : "已保存，留空保留", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setSaveEnabled(false);
         key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        EditText persona = field(fields, "默认问答人设（最多 " + AssistantRequest.MAX_PERSONA + " 字符）", "留空使用默认人设",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        persona.setMinLines(3);
+        persona.setMaxLines(6);
+        persona.setGravity(Gravity.TOP | Gravity.START);
+        persona.setText(saved.persona());
+        Button restorePersona = new Button(activity);
+        restorePersona.setText("恢复默认人设");
+        restorePersona.setOnClickListener(view -> persona.setText(AssistantRequest.DEFAULT_PERSONA));
+        fields.addView(restorePersona, new LinearLayout.LayoutParams(-2, -2));
         TextView description = new TextView(activity);
-        description.setText("密钥加密保存在本机。点击“发送”后，选文、勾选的上下文和当前对话会发往这里配置的服务。接口采用 Chat Completions 格式。");
+        description.setText("人设保存后生效，随每次提问和选定的上下文一起发送。接口使用 Chat Completions 格式。API Key 加密保存在本机。");
         description.setTextSize(13);
         description.setPadding(0, spacing, 0, spacing / 2);
         fields.addView(description);
@@ -134,18 +147,23 @@ final class ReaderAssistant implements AutoCloseable {
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(fields);
         configuration = new AlertDialog.Builder(activity).setTitle("问答设置").setView(scroll)
-                .setNegativeButton("取消", null).setNeutralButton("清除配置", null)
+                .setNegativeButton("取消", null).setNeutralButton("清除 API 配置", null)
                 .setPositiveButton("保存", null).create();
         configuration.setOnDismissListener(dialog -> key.setText(""));
         configuration.setOnShowListener(dialog -> {
             configuration.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 try {
-                    String apiKey = key.getText().toString().trim();
-                    if (apiKey.isEmpty()) apiKey = saved.apiKey();
-                    AssistantSettings.Value value = new AssistantSettings.Value(
-                            AssistantRequest.endpoint(endpoint.getText().toString()),
-                            AssistantRequest.model(model.getText().toString()), AssistantRequest.apiKey(apiKey));
-                    settings.save(value);
+                    String newEndpoint = endpoint.getText().toString().trim();
+                    String newModel = model.getText().toString().trim();
+                    String newKey = key.getText().toString().trim();
+                    String newPersona = persona.getText().toString();
+                    if (newEndpoint.equals(saved.endpoint()) && newModel.equals(saved.model()) && newKey.isEmpty()) {
+                        settings.savePersona(newPersona);
+                    } else {
+                        settings.save(new AssistantSettings.Value(AssistantRequest.endpoint(newEndpoint),
+                                AssistantRequest.model(newModel), AssistantRequest.apiKey(newKey.isEmpty() ? saved.apiKey() : newKey),
+                                newPersona));
+                    }
                     cancelActive();
                     configuration.dismiss();
                     notifyConfiguration();
@@ -157,7 +175,7 @@ final class ReaderAssistant implements AutoCloseable {
             configuration.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
                 try {
                     cancelActive();
-                    settings.clear();
+                    settings.clearCredentials();
                     configuration.dismiss();
                     notifyConfiguration();
                 } catch (Exception failure) {
@@ -181,8 +199,8 @@ final class ReaderAssistant implements AutoCloseable {
         parent.addView(caption);
         EditText input = new EditText(activity);
         input.setTextSize(15);
+        input.setSingleLine((type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
         input.setInputType(type);
-        input.setSingleLine(true);
         input.setHint(hint);
         parent.addView(input, new LinearLayout.LayoutParams(-1, -2));
         return input;
@@ -195,7 +213,8 @@ final class ReaderAssistant implements AutoCloseable {
                 deliverIfActive(job, "configuration", "", "先填写 API 地址、模型和 API Key");
                 return;
             }
-            byte[] body = AssistantRequest.payload(submission, config.model()).toString().getBytes(StandardCharsets.UTF_8);
+            byte[] body = AssistantRequest.payload(submission, config.model(), config.persona()).toString()
+                    .getBytes(StandardCharsets.UTF_8);
             if (job.cancelled.get()) return;
             HttpsURLConnection connection = (HttpsURLConnection) new URL(AssistantRequest.endpoint(config.endpoint())).openConnection();
             job.connection = connection;

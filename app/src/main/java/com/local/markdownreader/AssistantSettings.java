@@ -26,16 +26,19 @@ final class AssistantSettings {
         private final String endpoint;
         private final String model;
         private final String apiKey;
+        private final String persona;
 
-        Value(String endpoint, String model, String apiKey) {
+        Value(String endpoint, String model, String apiKey, String persona) {
             this.endpoint = endpoint;
             this.model = model;
             this.apiKey = apiKey;
+            this.persona = persona;
         }
 
         String endpoint() { return endpoint; }
         String model() { return model; }
         String apiKey() { return apiKey; }
+        String persona() { return persona; }
 
         boolean configured() {
             return !endpoint.isEmpty() && !model.isEmpty() && !apiKey.isEmpty();
@@ -48,7 +51,7 @@ final class AssistantSettings {
 
     synchronized Value read() throws Exception {
         String stored = preferences.getString("settings", "");
-        if (stored.isEmpty()) return new Value("", "", "");
+        if (stored.isEmpty()) return new Value("", "", "", persona());
         JSONObject envelope = new JSONObject(stored);
         byte[] iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -56,7 +59,24 @@ final class AssistantSettings {
         cipher.updateAAD(AAD);
         byte[] bytes = cipher.doFinal(Base64.decode(envelope.getString("data"), Base64.NO_WRAP));
         JSONObject settings = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
-        return new Value(settings.getString("endpoint"), settings.getString("model"), settings.getString("apiKey"));
+        return new Value(settings.getString("endpoint"), settings.getString("model"), settings.getString("apiKey"), persona());
+    }
+
+    synchronized String persona() {
+        return preferences.getString("persona", AssistantRequest.DEFAULT_PERSONA);
+    }
+
+    private SharedPreferences.Editor storePersona(SharedPreferences.Editor editor, String input) {
+        String persona = input.trim();
+        if (persona.length() > AssistantRequest.MAX_PERSONA) {
+            throw new IllegalArgumentException("人设最多可填写 " + AssistantRequest.MAX_PERSONA + " 个字符");
+        }
+        return persona.isEmpty() || persona.equals(AssistantRequest.DEFAULT_PERSONA)
+                ? editor.remove("persona") : editor.putString("persona", persona);
+    }
+
+    synchronized void savePersona(String input) throws GeneralSecurityException {
+        if (!storePersona(preferences.edit(), input).commit()) throw new GeneralSecurityException("Cannot save persona");
     }
 
     synchronized void save(Value value) throws Exception {
@@ -69,13 +89,13 @@ final class AssistantSettings {
         String envelope = new JSONObject()
                 .put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
                 .put("data", Base64.encodeToString(encrypted, Base64.NO_WRAP)).toString();
-        if (!preferences.edit().putString("settings", envelope).commit()) {
+        if (!storePersona(preferences.edit(), value.persona()).putString("settings", envelope).commit()) {
             throw new GeneralSecurityException("Cannot save settings");
         }
     }
 
-    synchronized void clear() throws GeneralSecurityException {
-        if (!preferences.edit().clear().commit()) throw new GeneralSecurityException("Cannot remove settings");
+    synchronized void clearCredentials() throws GeneralSecurityException {
+        if (!preferences.edit().remove("settings").commit()) throw new GeneralSecurityException("Cannot remove credentials");
     }
 
     private SecretKey encryptionKey() throws Exception {

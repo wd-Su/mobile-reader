@@ -4,7 +4,14 @@
 
 A local document reader for Android 8.0 and later. It opens Markdown, EPUB, PDF, HTML, plain text, and text files inside supported RAR archives. Markdown supports mathematical notation. You can search a book, highlight passages, add notes and bookmarks, and export or restore your annotations and bookmarks together.
 
-The optional AI assistant uses the API service you configure. When you send a question, the request includes your selection, any surrounding text you choose to include, and the current conversation history.
+## Ask questions while reading
+
+1. Open **Reading tools → AI settings** (阅读工具 → AI 设置). Enter an HTTPS endpoint compatible with Chat Completions, a model name, and your API key. You can also save a default persona, such as “Explain this to a first-year student and start with an intuitive example.” To reset it, tap **Restore default persona** and then **Save**. The app encrypts the API key on your device.
+2. Select a passage and tap **Ask AI**. Expand **What to send** (本次发送内容) to choose whether to include the book title, table of contents, reading position, selection, and recent conversation. By default, the app includes up to 800 characters on each side of the selection within the current section or PDF page. Set each side independently from 0 to 3,000. Open the preview to see the book material and chat messages for the next request. You can save these choices as defaults for new chats. PDFs use actual page numbers.
+3. **Spoiler protection** is remembered per book. It excludes text after the selection, later entries in the table of contents, and prior exchanges that could reveal later material. If you go back to an earlier chapter and resume a chat, its reading context is limited to that earlier position. The model may still recall later events from its own knowledge.
+4. Open **Reading tools → Chats for this book** (阅读工具 → 本书会话) to start, resume, or delete a chat. Saved answers render Markdown and math when reopened. Opening a chat reads local data only. Sending a question can include up to four recent complete exchanges within a combined 16,000-character limit. Turn off **Recent conversation** to ask an independent question.
+
+Chats are stored in the app's local data. Annotation backups cover highlights, notes, and bookmarks. Clearing app data or uninstalling the app removes local chats.
 
 ## Project layout
 
@@ -28,3 +35,5 @@ Install JDK 17 or 21, Android SDK Platform 35, and Build-Tools 34.0.0. Open the 
 ```
 
 On macOS or Linux, run `./gradlew assembleDebug`. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+The assistant’s browser regression tests use a local mock service. Install Python and Playwright (`python -m pip install playwright` and `python -m playwright install chromium`), then run `python -m unittest discover -s tests` from the repository root.
