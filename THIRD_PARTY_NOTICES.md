@@ -7,7 +7,7 @@
 | markdown-it 15.0.3 | Markdown 解析 · Markdown parsing | [MIT](app/src/main/assets/reader/vendor/markdown-it/LICENSE) · [内嵌依赖许可 / Bundled dependency notices](app/src/main/assets/reader/vendor/markdown-it/BUNDLED-LICENSES.txt) |
 | markdown-it-texmath 1.0.0 | 数学公式语法 · Math syntax | [MIT](app/src/main/assets/reader/vendor/markdown-it-texmath/license.txt) |
 | KaTeX 0.19.1 | 数学排版 · Math typesetting | [MIT](app/src/main/assets/reader/vendor/katex/LICENSE) · [字体 / Fonts (SIL OFL 1.1)](app/src/main/assets/reader/vendor/katex/dist/fonts/OFL.txt) |
-| PDF.js 5.7.284 | PDF 文字层 · PDF text layer | [Apache 2.0](app/src/main/assets/reader/vendor/pdfjs/LICENSE) · [core-js (MIT)](app/src/main/assets/reader/vendor/pdfjs/LICENSE_CORE_JS) |
+| PDF.js 5.7.284 | PDF 文字层、目录与跳转 · PDF text layer, outlines and navigation | [Apache 2.0](app/src/main/assets/reader/vendor/pdfjs/LICENSE) · [core-js (MIT)](app/src/main/assets/reader/vendor/pdfjs/LICENSE_CORE_JS) |
 | Adobe CMaps | PDF 字符映射 · PDF character maps | [Adobe](app/src/main/assets/reader/vendor/pdfjs/cmaps/LICENSE) |
 | Foxit / Liberation | PDF 字体 · PDF fonts | [PDFium / Foxit](app/src/main/assets/reader/vendor/pdfjs/standard_fonts/LICENSE_FOXIT) · [Liberation (SIL OFL 1.1)](app/src/main/assets/reader/vendor/pdfjs/standard_fonts/LICENSE_LIBERATION) |
 | junrar 8.1.2 | RAR 解压 · RAR extraction | [UnRAR](app/src/main/assets/reader/vendor/android/junrar-LICENSE.txt) |

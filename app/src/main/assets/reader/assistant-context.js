@@ -245,7 +245,8 @@ window.readerAssistantContext = (() => {
       if (useLive()) notes.push(body.location ? '旧选文超出当前可确认的阅读位置，本次使用当前阅读位置。'
         : '无法确认本书当前阅读位置，本次已清空书籍资料和对话上下文。');
       if (shield.checked) notes.push('防剧透已开启，后文为 0，只附带读到此处的目录与兼容历史。');
-      if (inputs.toc.checked && !body.meta?.hasToc) notes.push('此文档没有可用目录。');
+      if (inputs.toc.checked && !body.meta?.hasToc) notes.push(body.location?.format === 'pdf'
+        ? 'PDF 问答使用页码定位，发送资料中不含章节目录。' : '此文档没有可用目录。');
       if (inputs.toc.checked && body.meta?.hasToc && shield.checked && !body.meta.safeToc) notes.push('当前位置前没有可确认的目录条目。');
       if (!body.selection) notes.push('当前没有选文。');
       if (inputs.history.checked && getTurns?.().some(t => t.state === 'complete') && !outgoing.history.length) {

@@ -509,7 +509,6 @@ public final class MainActivity extends Activity implements ReaderBackup.Listene
                     library.remember(selected);
                     prefs.edit().putString("current", selected.id()).apply();
                     title.setText(selected.title);
-                    contentsButton.setText(selected.format == DocumentLibrary.Format.PDF ? "页码" : "目录");
                     contentsButton.setVisibility(View.VISIBLE);
                     searchButton.setVisibility(View.VISIBLE);
                     welcome.setVisibility(View.GONE);

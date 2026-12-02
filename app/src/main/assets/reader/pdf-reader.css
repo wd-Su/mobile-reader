@@ -5,6 +5,7 @@
 
 .pdf-reader {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
@@ -14,24 +15,30 @@
 
 .pdf-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: .35rem .5rem;
-  padding: .4rem .5rem;
+  gap: clamp(2px, 1vw, 8px);
+  padding: .35rem clamp(4px, 1.5vw, 12px);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 
 .pdf-toolbar-group {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: .25rem;
+  gap: clamp(1px, .6vw, 5px);
 }
 
 .pdf-toolbar button {
-  min-width: 36px;
+  flex: none;
+  min-width: clamp(32px, 10vw, 44px);
   min-height: 44px;
-  padding-inline: .42rem;
+  padding-inline: clamp(3px, 1vw, 8px);
+  white-space: nowrap;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
@@ -40,29 +47,44 @@
   opacity: .4;
 }
 
+@media (max-width: 350px) {
+  .pdf-toolbar button { font-size: .875rem; }
+}
+
 .pdf-stage {
+  --page-padding: 8px;
+  position: relative;
   grid-row: 3;
   min-width: 0;
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
-  padding: 8px;
+  touch-action: pan-x pan-y;
+  padding: var(--page-padding);
   background: var(--shade);
 }
 
+/* Native pan limits follow the scaled bitmap without laying out its text on every pinch frame. */
+.pdf-scroll-extent { width: 100%; visibility: hidden; pointer-events: none; }
+
 .pdf-page {
-  position: relative;
+  position: absolute;
+  left: var(--page-padding);
+  top: var(--page-padding);
   display: block;
-  width: var(--pdf-width, 100%);
+  width: calc(100% - var(--page-padding) - var(--page-padding));
   max-width: none;
-  margin-inline: auto;
+  transform-origin: 0 0;
   background: white;
 }
+.pdf-stage.is-pinching .pdf-page { will-change: transform; }
+body:has(.pdf-stage.is-pinching) .reader-annotation-layer { visibility: hidden; }
 
 .pdf-bitmap {
   display: block;
   width: 100%;
   max-width: none;
-  height: auto;
+  height: 100%;
 }
 
 .pdf-text-status {

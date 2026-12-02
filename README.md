@@ -8,6 +8,14 @@
 
 打开文档后进入「阅读工具 → 阅读配色」，可选松绿、海蓝、藤紫、琥珀、玫红，或在「自定义」中输入六位颜色值，例如 `#496FA6`。配色会应用到文字、链接、边框、工具栏和侧边滑块。切换「日夜模式」时，阅读器会调整颜色明暗以保持可读性。下次打开会沿用你的选择。
 
+## PDF 阅读
+
+双指捏合可以围绕指尖连续缩放，点「适宽」回到页面宽度。页码、「选字」和缩放按钮排成一行，极窄窗口可横向滑动工具栏。点页码可直接输入要去的页数。
+
+点顶部「目录」可展开 PDF 自带的章节书签。点章节名会跳到对应页，书签标明了页内位置时也会定位到该处。扫描页同样支持嵌入式书签。如果书的目录页自带可点击的章节链接，也可以直接点原文跳转。只有印刷目录文字或图片的 PDF 可以用页码定位。
+
+要调整定点批注的位置，按住页面上的批注标记，拖到新位置后松手即可保存。轻点标记可以编辑批注内容。
+
 ## 阅读时向 AI 提问
 
 1. 在「阅读工具 → AI 设置」中填写兼容 Chat Completions 的 HTTPS 地址、模型名称和 API Key。API Key 加密保存在本机。「提问使用的人设」可以新建、改名、编辑和删除自定义人设。例如，新建“数学助教”，填写“先用一个直观例子解释，再逐步推导”。编辑后点「完成」，回到设置点「保存」。要切换人设，点当前名称，选择另一项后保存，下次提问即生效。旧版的自定义提示词会保留为「我的人设」，内置的「默认阅读助手」可随时选用。
@@ -42,6 +50,6 @@
 
 macOS 和 Linux 使用 `./gradlew assembleDebug`。生成的 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。
 
-阅读问答的浏览器回归测试使用本地模拟接口。安装 Python 和 Playwright（`python -m pip install playwright`、`python -m playwright install chromium`），然后在仓库根目录运行 `python -m unittest discover -s tests`。
+浏览器回归测试使用本地文档，PDF 用例使用 PyMuPDF 提供测试页图像。安装依赖（`python -m pip install playwright pymupdf`、`python -m playwright install chromium`），然后在仓库根目录运行 `python -m unittest discover -s tests`。
 
 运行 `node --test tests/assistant-export.test.cjs` 可检查会话导出的格式、大小限制和分块写入。

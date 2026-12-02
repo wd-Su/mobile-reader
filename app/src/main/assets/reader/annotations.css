@@ -43,6 +43,19 @@
   font: 18px/27px sans-serif;
   transform: translate(-3px, -15px);
 }
+.reader-pdf-note-pin {
+  transform: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.reader-pdf-note-pin.is-moving {
+  z-index: 1;
+  cursor: grabbing;
+  outline: 2px solid var(--paper);
+  box-shadow: 0 0 0 4px var(--annotation-color), 0 3px 9px #0006;
+}
 
 .reader-selection-tools {
   position: fixed;
@@ -131,6 +144,7 @@
 .reader-annotation-list-row > .reader-annotation-edit { font-size: 14px; padding: 8px; }
 .reader-annotation-toast {
   position: fixed;
+  pointer-events: none;
   z-index: 30;
   left: 50%;
   bottom: max(24px, env(safe-area-inset-bottom));

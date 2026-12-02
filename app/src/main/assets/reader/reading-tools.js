@@ -6,7 +6,7 @@
   const feedback = document.getElementById('page-feedback');
   const down = document.getElementById('scale-down');
   const up = document.getElementById('scale-up');
-  let feedbackTimer, controlsTimer, gesture, pinch;
+  let feedbackTimer, controlsTimer, gesture, pinch, remainingPan;
   let fullscreen = false;
 
   const fontSize = () => parseInt(getComputedStyle(book).fontSize, 10) || 19;
@@ -130,17 +130,23 @@
 
   const span = touches => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
   const horizontalSurface = target => {
-    const surface = target.closest('pre,.wide-table,.formula-block,.is-wide,.pdf-stage');
+    const surface = target.closest('pre,.wide-table,.formula-block,.is-wide,.pdf-stage,.pdf-toolbar');
     return surface && surface.scrollWidth > surface.clientWidth + 3;
   };
 
   document.addEventListener('touchstart', event => {
-    gesture = null;
+    gesture = remainingPan = null;
+    if (pinch && event.touches.length > 2) {
+      pinch.pdf?.finishPinch();
+      pinch = null;
+      return;
+    }
     if (!event.target.closest('#page') || !readingLocation() || modal() || selected()) return;
     if (event.touches.length === 2) {
       const [a, b] = event.touches;
-      pinch = {distance: span(event.touches), size: fontSize(), x: (a.clientX + b.clientX) / 2,
-        y: (a.clientY + b.clientY) / 2, ratio: 1};
+      const x = (a.clientX + b.clientX) / 2, y = (a.clientY + b.clientY) / 2;
+      if (pdfSession && (!event.target.closest('.pdf-stage') || !pdfSession.beginPinch(x, y))) return;
+      pinch = {distance: span(event.touches), size: fontSize(), x, y, pdf: pdfSession};
       event.preventDefault();
     } else if (event.touches.length === 1 && !interactive(event.target)) {
       const touch = event.touches[0];
@@ -152,8 +158,21 @@
   document.addEventListener('touchmove', event => {
     if (pinch && event.touches.length === 2) {
       event.preventDefault();
-      pinch.ratio = span(event.touches) / Math.max(1, pinch.distance);
-      if (!pdfSession) resizeText(pinch.size * pinch.ratio, pinch.x, pinch.y);
+      const ratio = span(event.touches) / Math.max(1, pinch.distance);
+      const [a, b] = event.touches;
+      if (pinch.pdf) pinch.pdf.updatePinch(ratio, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+      else if (!pdfSession) resizeText(pinch.size * ratio, pinch.x, pinch.y);
+      return;
+    }
+    if (remainingPan && event.touches.length === 1) {
+      if (remainingPan.pdf !== pdfSession || pdfSession.diagnostics().page !== remainingPan.page) {
+        remainingPan = null;
+        return;
+      }
+      const point = event.touches[0];
+      remainingPan.stage.scrollTo(remainingPan.left + remainingPan.x - point.clientX,
+        remainingPan.top + remainingPan.y - point.clientY);
+      event.preventDefault();
       return;
     }
     if (!gesture || gesture.pan || event.touches.length !== 1 || selected() || modal()) return;
@@ -166,12 +185,19 @@
 
   document.addEventListener('touchend', event => {
     if (pinch) {
-      const {ratio} = pinch;
+      const {pdf} = pinch;
       pinch = null; gesture = null;
-      if (pdfSession && (ratio > 1.12 || ratio < .88)) pdfSession.zoomBy(ratio > 1 ? 1 : -1);
-      else if (!pdfSession) window.ReaderHost?.rememberFontSize?.(fontSize());
+      if (pdf) {
+        const committed = pdf.finishPinch();
+        if (committed && event.touches.length === 1 && pdf === pdfSession) {
+          const stage = pdf.element.querySelector('.pdf-stage'), point = event.touches[0];
+          remainingPan = {pdf, page: pdf.diagnostics().page, stage, x: point.clientX, y: point.clientY,
+            left: stage.scrollLeft, top: stage.scrollTop};
+        }
+      } else if (!pdfSession) window.ReaderHost?.rememberFontSize?.(fontSize());
       return;
     }
+    remainingPan = null;
     const start = gesture;
     gesture = null;
     if (!start || event.touches.length || selected() || modal()) return;
@@ -186,8 +212,9 @@
     }
   }, {passive: false});
   document.addEventListener('touchcancel', () => {
-    if (pinch && !pdfSession) window.ReaderHost?.rememberFontSize?.(fontSize());
-    gesture = pinch = null;
+    if (pinch?.pdf) pinch.pdf.finishPinch();
+    else if (pinch && !pdfSession) window.ReaderHost?.rememberFontSize?.(fontSize());
+    gesture = pinch = remainingPan = null;
   });
   window.readerAnnotations.attach({root: book, getContext: readingLocation, navigate: restoreLocation,
     onAskAi: ({text, ...detail}) => window.readerAssistant.open({...detail, selection: text})});

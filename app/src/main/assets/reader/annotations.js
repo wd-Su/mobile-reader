@@ -32,6 +32,7 @@ window.readerAnnotations = (() => {
   let filter = 'all';
   let pendingJump = null;
   let savingQueue = Promise.resolve();
+  let pinGesture = null;
 
   const layer = document.createElement('div');
   layer.className = 'reader-annotation-layer';
@@ -446,8 +447,123 @@ window.readerAnnotations = (() => {
     return {left, top, width: right - left, height: bottom - top};
   }
 
-  function mark(record, rect, point = false) {
-    const clipped = visibleRect(rect);
+  function pdfBounds(page) {
+    const rect = page.getBoundingClientRect();
+    const stage = page.closest('.pdf-stage').getBoundingClientRect();
+    return {rect, left: Math.max(0, rect.left, stage.left), right: Math.min(innerWidth, rect.right, stage.right),
+      top: Math.max(0, rect.top, stage.top), bottom: Math.min(innerHeight, rect.bottom, stage.bottom)};
+  }
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function positionPdfPin(pin, bounds, anchor) {
+    const {rect, left, top, right, bottom} = bounds;
+    const x = rect.left + rect.width * anchor.x;
+    const y = rect.top + rect.height * anchor.y;
+    if (right <= left || bottom <= top || x < left - .5 || x > right + .5 || y < top - .5 || y > bottom + .5) return false;
+    // Keep the 27 px pin tappable even when its precise anchor is at the page edge.
+    pin.style.left = window.scrollX + clamp(x - 3, left, right - 27) + 'px';
+    pin.style.top = window.scrollY + clamp(y - 15, top, bottom - 27) + 'px';
+    return true;
+  }
+
+  function endPinGesture(cancelled = true) {
+    const drag = pinGesture;
+    if (!drag) return;
+    pinGesture = null;
+    clearTimeout(drag.timer);
+    cancelAnimationFrame(drag.frame);
+    if (drag.pin.hasPointerCapture(drag.pointerId)) drag.pin.releasePointerCapture(drag.pointerId);
+    drag.pin.classList.remove('is-moving');
+    if (drag.held) toast.hidden = true;
+    if (cancelled && drag.moved && drag.page.isConnected) {
+      positionPdfPin(drag.pin, pdfBounds(drag.page), drag.originalAnchor);
+    }
+    scheduleDraw();
+  }
+
+  function updatePin(drag, pan = false) {
+    const stage = drag.page.closest('.pdf-stage');
+    if (!stage || !drag.page.isConnected) return false;
+    const previousLeft = stage.scrollLeft;
+    const previousTop = stage.scrollTop;
+    if (pan) {
+      const rect = stage.getBoundingClientRect();
+      const edgeSpeed = (value, start, end) => value < start + 30 ? -clamp((start + 30 - value) / 3, 0, 10)
+        : value > end - 30 ? clamp((value - end + 30) / 3, 0, 10) : 0;
+      stage.scrollBy(edgeSpeed(drag.x, rect.left, rect.right), edgeSpeed(drag.y, rect.top, rect.bottom));
+    }
+    const bounds = pdfBounds(drag.page);
+    const {rect, left, top, right, bottom} = bounds;
+    if (!rect.width || !rect.height || right <= left || bottom <= top) return;
+    drag.anchor = {...drag.anchor,
+      x: clamp((clamp(drag.x + drag.offsetX, left, right) - rect.left) / rect.width, 0, 1),
+      y: clamp((clamp(drag.y + drag.offsetY, top, bottom) - rect.top) / rect.height, 0, 1)};
+    positionPdfPin(drag.pin, bounds, drag.anchor);
+    return stage.scrollLeft !== previousLeft || stage.scrollTop !== previousTop;
+  }
+
+  function dragFrame() {
+    const drag = pinGesture;
+    if (!drag || !drag.held || !drag.moved) return;
+    drag.frame = 0;
+    if (!drag.page.isConnected || !sameSection(drag.record.location, context())) { endPinGesture(); return; }
+    if (updatePin(drag, true)) drag.frame = requestAnimationFrame(dragFrame);
+  }
+
+  function startPinGesture(event, pin, page, record, anchor) {
+    if (pinGesture || !event.isPrimary || event.button !== 0) return;
+    const rect = page.getBoundingClientRect();
+    const drag = {pin, page, record, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+      x: event.clientX, y: event.clientY, offsetX: rect.left + rect.width * anchor.x - event.clientX,
+      offsetY: rect.top + rect.height * anchor.y - event.clientY, anchor, originalAnchor: anchor};
+    pinGesture = drag;
+    pin.setPointerCapture(event.pointerId);
+    drag.timer = setTimeout(() => {
+      if (pinGesture !== drag) return;
+      drag.held = true;
+      pin.classList.add('is-moving');
+      notify('拖动笔记，松手保存位置');
+    }, 420);
+  }
+
+  function movePinGesture(event) {
+    const drag = pinGesture;
+    if (drag?.pointerId !== event.pointerId) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    const distance = Math.hypot(drag.x - drag.startX, drag.y - drag.startY);
+    if (!drag.held) { if (distance > 8) endPinGesture(); return; }
+    if (distance >= 2) drag.moved = true;
+    if (drag.moved) {
+      updatePin(drag);
+      if (!drag.frame) drag.frame = requestAnimationFrame(dragFrame);
+    }
+  }
+
+  function finishPinGesture(event) {
+    const drag = pinGesture;
+    if (drag?.pointerId !== event.pointerId) return;
+    movePinGesture(event);
+    if (pinGesture !== drag) return;
+    endPinGesture(false);
+    const latest = records.find(item => item.id === drag.record.id);
+    const current = context();
+    if (!latest || !sameSection(latest.location, current) || !drag.page.isConnected) return;
+    if (!drag.held) { edit(latest); return; }
+    if (!drag.moved || (drag.anchor.x === latest.anchor.x && drag.anchor.y === latest.anchor.y)) return;
+    store({...latest, anchor: drag.anchor,
+      location: {...latest.location, position: current.position}}).then(saved => {
+      if (saved && sameSection(saved.location, context())) notify('笔记位置已保存');
+    });
+  }
+
+  function mark(record, rect, point = false, target = null) {
+    const page = record.kind === 'point' && record.location.format === 'pdf'
+      ? target?.closest('.pdf-page') || root.querySelector('.pdf-page') : null;
+    const clipped = page ? rect : visibleRect(rect);
     if (clipped.width < 1 || clipped.height < 1) return;
     const box = pageRect(clipped);
     if (point) box.left = Math.min(box.left, root.getBoundingClientRect().right + window.scrollX - 25);
@@ -465,22 +581,46 @@ window.readerAnnotations = (() => {
       ...(point ? {} : {width: box.width + 'px', height: box.height + 'px'}),
     });
     if (point) element.textContent = record.kind === 'bookmark' ? '◆' : '✎';
+    if (page) {
+      const anchor = page === target ? record.anchor : pointAnchor(page, rect.left, rect.top);
+      if (!positionPdfPin(element, pdfBounds(page), anchor)) return;
+      element.classList.add('reader-pdf-note-pin');
+      element.title = '点按编辑，长按移动';
+      element.setAttribute('aria-description', element.title);
+      element.addEventListener('contextmenu', event => event.preventDefault());
+      element.addEventListener('pointerdown', event => startPinGesture(event, element, page, record, anchor));
+      element.addEventListener('pointermove', movePinGesture);
+      element.addEventListener('pointerup', finishPinGesture);
+      element.addEventListener('lostpointercapture', event => {
+        if (pinGesture?.pointerId === event.pointerId && pinGesture.pin === element) endPinGesture();
+      });
+    }
     element.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      edit(record);
+      if (!page || event.detail === 0) edit(record);
     });
     layer.append(element);
   }
 
   function draw() {
     frame = 0;
-    layer.replaceChildren();
     const current = syncDocument();
+    if (pinGesture && (!pinGesture.page.isConnected || !sameSection(pinGesture.record.location, current)
+        || !records.some(record => record.id === pinGesture.record.id))) endPinGesture();
+    if (pinGesture) {
+      for (const child of Array.from(layer.children)) if (child !== pinGesture.pin) child.remove();
+      if (pinGesture.moved) updatePin(pinGesture);
+      else if (!positionPdfPin(pinGesture.pin, pdfBounds(pinGesture.page), pinGesture.anchor)) {
+        pinGesture.pin.remove();
+        endPinGesture();
+      }
+    } else layer.replaceChildren();
     if (!current || !root.isConnected || root.hidden) return;
     const bounds = root.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     for (const record of records) {
+      if (record.id === pinGesture?.record.id) continue;
       if (!sameSection(record.location, current)) continue;
       if (record.kind === 'text') {
         const range = resolveText(record.anchor);
@@ -493,7 +633,7 @@ window.readerAnnotations = (() => {
         const rect = target.getBoundingClientRect();
         const left = rect.left + rect.width * record.anchor.x;
         const top = rect.top + rect.height * record.anchor.y;
-        mark(record, {left, top, right: left + 26, bottom: top + 26, width: 26, height: 26}, true);
+        mark(record, {left, top, right: left + 26, bottom: top + 26, width: 26, height: 26}, true, target);
       }
     }
     if (pendingJump && sameSection(pendingJump.location, current)) {
@@ -631,7 +771,8 @@ window.readerAnnotations = (() => {
     }
     if (await store(record)) {
       if (editorRecord?.id === record.id) editor.close();
-      notify(record.kind === 'bookmark' ? '书签已保存' : '批注已保存');
+      if (record.kind === 'point' && record.location.format === 'pdf') notify('笔记已保存，长按图钉可移动位置');
+      else notify(record.kind === 'bookmark' ? '书签已保存' : '批注已保存');
     }
   }
 
@@ -872,6 +1013,7 @@ window.readerAnnotations = (() => {
   }
 
   function closePanels() {
+    if (pinGesture) { endPinGesture(); return true; }
     if (editor.open) { editor.close(); return true; }
     if (listing.open) { listing.close(); return true; }
     if (placing) { cancelPlacement(); return true; }
@@ -895,6 +1037,14 @@ window.readerAnnotations = (() => {
       document.addEventListener('selectionchange', selectionChanged);
       document.addEventListener('scroll', scheduleDraw, {capture: true, passive: true});
       document.addEventListener('click', placed, true);
+      document.addEventListener('pointerdown', event => {
+        if (pinGesture && pinGesture.pointerId !== event.pointerId) endPinGesture();
+      }, true);
+      document.addEventListener('pointercancel', event => {
+        if (pinGesture?.pointerId === event.pointerId) endPinGesture();
+      }, true);
+      window.addEventListener('blur', endPinGesture);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) endPinGesture(); });
       window.addEventListener('resize', scheduleDraw);
       new ResizeObserver(scheduleDraw).observe(root);
       root.addEventListener('load', scheduleDraw, true);
@@ -931,7 +1081,7 @@ window.readerAnnotations = (() => {
     attach, refresh, openList, addBookmark, addPointNote, closePanels, diagnostics,
     applySelection, askAi, jumpTo, remove,
     identityReady: () => { syncDocument(true); scheduleDraw(); },
-    isBusy: () => placing || editor.open || listing.open || !toolbar.hidden,
+    isBusy: () => !!pinGesture || placing || editor.open || listing.open || !toolbar.hidden,
     records: () => { syncDocument(); return structuredClone(records); },
     edit: (id) => edit(records.find((record) => record.id === id)),
   };

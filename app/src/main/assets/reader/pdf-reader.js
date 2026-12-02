@@ -96,20 +96,38 @@ window.pdfReader = (() => {
     field.required = true;
     label.append(field);
     const cancel = button('取消');
+    const viewOutline = button('查看目录');
     const submit = button('跳转');
     submit.type = 'submit';
     const actions = document.createElement('div');
     actions.className = 'pdf-jump-actions';
-    actions.append(cancel, submit);
+    actions.append(viewOutline, cancel, submit);
     form.append(label, actions);
     dialog.append(form);
-    stage.append(surface);
-    element.append(toolbar, textStatus, stage, dialog);
+    const extent = document.createElement('div');
+    extent.className = 'pdf-scroll-extent';
+    extent.setAttribute('aria-hidden', 'true');
+    stage.append(surface, extent);
+    const navigateToDestination = target => goTo(target.index, target.y * surface.clientWidth, target.x * surface.clientWidth);
+    const outline = window.pdfOutline.create({
+      loadDocument: loadPdfDocument, pageCount, openPageJump, navigate: navigateToDestination,
+    });
+    const pageLinks = window.pdfPageLinks.attach({
+      surface, loadDocument: loadPdfDocument, pageCount, navigate: navigateToDestination,
+      onError: () => {
+        textStatus.textContent = '此文内链接无法定位，可按页码跳转。';
+        textStatus.hidden = false;
+      },
+    });
+    element.append(toolbar, textStatus, stage, dialog, outline.element);
 
     const savedPosition = Number.isFinite(position) ? Math.max(0, Math.trunc(position)) : 0;
     let page = Math.min(pageCount - 1, Math.floor(savedPosition / PAGE_STRIDE));
     let pageOffset = savedPosition % PAGE_STRIDE;
-    let zoomIndex = 0;
+    let zoom = 1;
+    let pinch = null;
+    let previewFrame = 0;
+    let horizontalOffset = 0;
     let bitmap = null;
     let pending = null;
     let renderedWidth = 0;
@@ -132,11 +150,11 @@ window.pdfReader = (() => {
     let highlightTimer = 0;
 
     function diagnostics() {
+      const scale = pinch?.zoom ?? zoom;
+      const offset = Math.round((pinch?.top ?? stage.scrollTop) / scale);
       return {
         id, title: manifest.title || title || '', format: 'pdf', page, pageCount,
-        zoom: ZOOM_LEVELS[zoomIndex], ready: !!bitmap,
-        offset: Math.round(stage.scrollTop / ZOOM_LEVELS[zoomIndex]),
-        position: page * PAGE_STRIDE + Math.round(stage.scrollTop / ZOOM_LEVELS[zoomIndex]),
+        zoom: scale, ready: !!bitmap, offset, position: page * PAGE_STRIDE + offset,
         textLayer: textEnabled && textItems > 0,
         textItems,
         ...(error ? {error} : {}),
@@ -435,12 +453,14 @@ window.pdfReader = (() => {
         return;
       }
       const bounds = surface.getBoundingClientRect();
+      const scale = bounds.width / surface.clientWidth || 1;
       const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
       for (const rect of rects) {
         const mark = document.createElement('span');
         mark.className = 'pdf-search-hit';
-        Object.assign(mark.style, {left: rect.left - bounds.left + 'px', top: rect.top - bounds.top + 'px',
-          width: rect.width + 'px', height: rect.height + 'px'});
+        Object.assign(mark.style, {left: (rect.left - bounds.left) / scale + 'px',
+          top: (rect.top - bounds.top) / scale + 'px', width: rect.width / scale + 'px',
+          height: rect.height / scale + 'px'});
         searchHighlights.append(mark);
       }
       if (pendingMatch && rects.length) {
@@ -479,7 +499,7 @@ window.pdfReader = (() => {
     function savePosition() {
       clearTimeout(saveTimer);
       if (window.readerFastScroll?.isDragging?.(element, page)) return;
-      if (bitmap) pageOffset = Math.round(stage.scrollTop / ZOOM_LEVELS[zoomIndex]);
+      if (bitmap) pageOffset = Math.round(stage.scrollTop / zoom);
       onPosition?.(page * PAGE_STRIDE + Math.min(pageOffset, PAGE_STRIDE - 1));
     }
 
@@ -491,11 +511,36 @@ window.pdfReader = (() => {
       pending = null;
     }
 
+    function showBitmap() {
+      const {image, width} = pending;
+      pending = null;
+      const firstBitmap = !bitmap;
+      if (firstBitmap) {
+        extent.style.aspectRatio = surface.style.aspectRatio = image.naturalWidth + ' / ' + image.naturalHeight;
+        surface.prepend(image);
+      } else bitmap.replaceWith(image);
+      bitmap = image;
+      renderedWidth = width;
+      notice.hidden = true;
+      if (firstBitmap) {
+        stage.scrollTo(horizontalOffset * zoom, pageOffset * zoom);
+        savePosition();
+        pageLinks.load(page);
+        renderText();
+      }
+      onRender?.(diagnostics());
+      refreshAnnotations();
+    }
+
     function requestBitmap() {
-      if (closed || !stage.clientWidth) return;
-      const idealWidth = (stage.clientWidth - 16) * Math.max(1, window.devicePixelRatio) * ZOOM_LEVELS[zoomIndex];
+      if (closed || pinch || !surface.clientWidth) return;
+      const idealWidth = surface.clientWidth * Math.max(1, window.devicePixelRatio) * zoom;
       const width = Math.min(MAX_BITMAP_WIDTH, Math.max(320, Math.ceil(idealWidth / 160) * 160));
-      if (width <= renderedWidth || (pending && width <= pending.width)) return;
+      if (width <= renderedWidth) { cancelRequest(); return; }
+      if (pending && width <= pending.width) {
+        if (pending.loaded) showBitmap();
+        return;
+      }
       cancelRequest();
       error = '';
       retry.hidden = true;
@@ -505,22 +550,11 @@ window.pdfReader = (() => {
       image.alt = `第 ${page + 1} 页`;
       image.draggable = false;
       image.decoding = 'async';
-      pending = {image, width};
+      pending = {image, width, loaded: false};
       image.onload = () => {
         if (pending?.image !== image) return;
-        pending = null;
-        const top = bitmap ? stage.scrollTop : pageOffset * ZOOM_LEVELS[zoomIndex];
-        const left = bitmap ? stage.scrollLeft : 0;
-        if (bitmap) bitmap.replaceWith(image);
-        else surface.prepend(image);
-        bitmap = image;
-        renderedWidth = width;
-        notice.hidden = true;
-        stage.scrollTo(left, top);
-        savePosition();
-        onRender?.(diagnostics());
-        renderText();
-        refreshAnnotations();
+        pending.loaded = true;
+        if (!pinch) showBitmap();
       };
       image.onerror = () => {
         if (pending?.image !== image) return;
@@ -539,26 +573,33 @@ window.pdfReader = (() => {
       pageButton.textContent = `${page + 1} / ${pageCount}`;
       previous.disabled = page === 0;
       next.disabled = page + 1 === pageCount;
-      zoomOut.disabled = zoomIndex === 0;
-      zoomIn.disabled = zoomIndex + 1 === ZOOM_LEVELS.length;
+      zoomOut.disabled = zoom <= ZOOM_LEVELS[0];
+      zoomIn.disabled = zoom >= ZOOM_LEVELS.at(-1);
     }
 
-    function goTo(index, offset = 0) {
+    function goTo(index, offset = 0, left = 0) {
       if (!Number.isInteger(index) || index < 0 || index >= pageCount) return false;
+      pageLinks.cancel();
+      discardPinch();
+      horizontalOffset = Number.isFinite(left) ? Math.max(0, left) : 0;
       clearSearchHighlight();
       if (index === page && bitmap) {
-        stage.scrollTo(0, Math.max(0, offset) * ZOOM_LEVELS[zoomIndex]);
+        stage.scrollTo(horizontalOffset * zoom, Math.max(0, offset) * zoom);
         savePosition();
+        requestBitmap();
         refreshAnnotations();
         return true;
       }
       clearTimeout(saveTimer);
       cancelRequest();
+      pageLinks.clear();
       clearText();
       extractedPage?.pdfPage.cleanup();
       extractedPage = null;
       bitmap?.remove();
       bitmap = null;
+      extent.style.removeProperty('aspect-ratio');
+      surface.style.removeProperty('aspect-ratio');
       renderedWidth = 0;
       page = index;
       pageOffset = Math.max(0, Number.isFinite(offset) ? offset : 0);
@@ -573,29 +614,90 @@ window.pdfReader = (() => {
       return true;
     }
 
-    function changeZoom(index) {
-      if (index < 0 || index >= ZOOM_LEVELS.length || index === zoomIndex) return;
-      const ratio = ZOOM_LEVELS[index] / ZOOM_LEVELS[zoomIndex];
-      const x = stage.clientWidth / 2;
-      const y = stage.clientHeight / 2;
-      const left = (stage.scrollLeft + x) * ratio - x;
-      const top = (stage.scrollTop + y) * ratio - y;
-      zoomIndex = index;
-      stage.style.setProperty('--pdf-width', `${ZOOM_LEVELS[index] * 100}%`);
+    function beginPinch(x, y) {
+      if (!bitmap || closed || pinch) return false;
+      pageLinks.cancel();
+      const rect = surface.getBoundingClientRect();
+      const left = stage.scrollLeft, top = stage.scrollTop;
+      pinch = {zoom, left, top, startLeft: left, startTop: top,
+        originX: rect.left + left, originY: rect.top + top,
+        pointX: (x - rect.left) / zoom, pointY: (y - rect.top) / zoom,
+        width: rect.width / zoom, height: rect.height / zoom,
+        viewportWidth: stage.clientWidth, viewportHeight: stage.clientHeight};
+      stage.classList.add('is-pinching');
+      return true;
+    }
+
+    function previewZoom() {
+      previewFrame = 0;
+      if (!pinch) return;
+      const {startLeft, startTop, left, top, zoom: scale} = pinch;
+      surface.style.transform = `translate(${startLeft - left}px, ${startTop - top}px) scale(${scale})`;
+    }
+
+    function updatePinch(ratio, x, y) {
+      if (!pinch) return;
+      const scale = Math.max(ZOOM_LEVELS[0], Math.min(ZOOM_LEVELS.at(-1), zoom * ratio));
+      // Clamp at the same page edges as native scrolling. Only move the composited page
+      // until release; the layout, text nodes and source bitmap stay at fit-to-width.
+      const padding = pinch.viewportWidth - pinch.width;
+      const maxLeft = Math.max(0, pinch.width * scale + padding - pinch.viewportWidth);
+      const maxTop = Math.max(0, pinch.height * scale + padding - pinch.viewportHeight);
+      pinch.zoom = scale;
+      pinch.left = Math.max(0, Math.min(maxLeft, pinch.originX + pinch.pointX * scale - x));
+      pinch.top = Math.max(0, Math.min(maxTop, pinch.originY + pinch.pointY * scale - y));
+      if (!previewFrame) previewFrame = requestAnimationFrame(previewZoom);
+    }
+
+    function discardPinch() {
+      if (!pinch) return;
+      cancelAnimationFrame(previewFrame);
+      previewFrame = 0;
+      pinch = null;
+      surface.style.transform = 'scale(' + zoom + ')';
+      stage.classList.remove('is-pinching');
+    }
+
+    function finishPinch() {
+      if (!pinch) return false;
+      const {zoom: scale, left, top} = pinch;
+      zoom = scale;
+      discardPinch();
+      extent.style.width = zoom * 100 + '%';
       updateControls();
       stage.scrollTo(left, top);
       savePosition();
       requestBitmap();
-      renderText();
       refreshAnnotations();
       document.dispatchEvent(new Event('reader-location-change'));
+      return true;
+    }
+
+    function changeZoom(scale) {
+      if (!scale || scale === zoom || closed) return;
+      if (!bitmap) {
+        zoom = scale;
+        surface.style.transform = 'scale(' + zoom + ')';
+        extent.style.width = zoom * 100 + '%';
+        updateControls();
+        requestBitmap();
+        return;
+      }
+      const rect = stage.getBoundingClientRect();
+      const x = rect.left + stage.clientWidth / 2, y = rect.top + stage.clientHeight / 2;
+      if (!beginPinch(x, y)) return;
+      updatePinch(scale / zoom, x, y);
+      finishPinch();
     }
 
     function zoomBy(delta) {
-      changeZoom(Math.max(0, Math.min(ZOOM_LEVELS.length - 1, zoomIndex + Math.sign(delta))));
+      if (!delta) return;
+      const levels = delta > 0 ? ZOOM_LEVELS : [...ZOOM_LEVELS].reverse();
+      changeZoom(levels.find(scale => delta > 0 ? scale > zoom + .0001 : scale < zoom - .0001));
     }
 
     function closeContents() {
+      if (outline.close()) return true;
       if (!dialog.open) return false;
       dialog.close();
       return true;
@@ -603,6 +705,12 @@ window.pdfReader = (() => {
 
     function toggleContents() {
       if (closeContents() || closed || !element.isConnected) return false;
+      outline.open();
+      return true;
+    }
+
+    function openPageJump() {
+      if (dialog.open || closed || !element.isConnected) return false;
       field.value = String(page + 1);
       dialog.showModal();
       field.select();
@@ -612,8 +720,10 @@ window.pdfReader = (() => {
     function close() {
       if (closed) return;
       closed = true;
+      discardPinch();
       savePosition();
       closeContents();
+      pageLinks.clear();
       cancelRequest();
       clearText();
       activeSearch?.abort();
@@ -636,10 +746,11 @@ window.pdfReader = (() => {
 
     previous.addEventListener('click', () => goTo(page - 1));
     next.addEventListener('click', () => goTo(page + 1));
-    pageButton.addEventListener('click', toggleContents);
-    zoomOut.addEventListener('click', () => changeZoom(zoomIndex - 1));
-    zoomIn.addEventListener('click', () => changeZoom(zoomIndex + 1));
-    fit.addEventListener('click', () => changeZoom(0));
+    pageButton.addEventListener('click', openPageJump);
+    viewOutline.addEventListener('click', () => { dialog.close(); toggleContents(); });
+    zoomOut.addEventListener('click', () => zoomBy(-1));
+    zoomIn.addEventListener('click', () => zoomBy(1));
+    fit.addEventListener('click', () => changeZoom(1));
     selectText.addEventListener('click', () => {
       textEnabled = !textEnabled;
       manualTextFeedback = textEnabled;
@@ -661,11 +772,12 @@ window.pdfReader = (() => {
 
     let observedWidth = 0;
     const observer = new ResizeObserver(() => {
-      requestBitmap();
+      if (pinch && (stage.clientWidth !== pinch.viewportWidth || stage.clientHeight !== pinch.viewportHeight)) discardPinch();
       if (surface.clientWidth !== observedWidth) {
         observedWidth = surface.clientWidth;
-        renderText();
+        if (bitmap) renderText();
       }
+      requestBitmap();
     });
     observer.observe(stage);
     surface.dataset.pdfPage = String(page);
@@ -675,7 +787,7 @@ window.pdfReader = (() => {
     status.textContent = '正在加载页面…';
     updateControls();
     return {element, close, toggleContents, closeContents, diagnostics, goTo, zoomBy, savePosition,
-      search, goToMatch, clearSearchHighlight};
+      search, goToMatch, clearSearchHighlight, beginPinch, updatePinch, finishPinch};
   }
 
   return {open};
